@@ -29,11 +29,18 @@
  *     rate-limited and dropped instead of blocking)
  *   - the safety layer is the single source of truth and is checked
  *     every cycle from the control path
+ *
+ * Link-loss note: state_machine.h exposes linkLostActive(), but nothing
+ * feeds it yet (there is no incoming-frame parser in this build), so the
+ * remote link-loss motor stop is inert.  Safety never depends on the link.
  */
 
 #include <Arduino.h>
+#include <stdarg.h>
+#include <stdio.h>
 
 #include "config.h"
+#include "thermistor.h"
 #include "safety.h"
 #include "state_machine.h"
 #include "pid.h"
@@ -47,8 +54,21 @@
  * the temperature window). */
 static uint8_t operationMode = OPERATION_MODE_LOCAL_AUTONOMOUS;
 
-/* Link-loss tracking. */
-static uint32_t linkLostStartMs = 0UL;
+/* Control task state (file scope so every helper shares one coherent set). */
+static Pid pid;
+static float temperature = 25.0f;
+static float previousTemperature = 25.0f;
+static float heaterDutyLast = 0.0f;
+static uint8_t sensorFaultCounter = 0;
+static uint32_t controlLoopMs = CTRL_LOOP_MS;
+static uint32_t previousControlMs = 0UL;
+static uint32_t uptimeMs = 0UL;
+
+/* T and H frames are 1 Hz each (docs/uart-protocol.md); one shared
+ * per-direction sequence number, counted only for frames actually sent. */
+static uint8_t txSeq = 0;
+static uint32_t tFrameLastMs = 0UL;
+static uint32_t heartbeatLastMs = 0UL;
 
 /* Serial debug helpers (rate-limited, non-blocking). */
 static uint32_t debugLastPrintMs = 0UL;
@@ -56,7 +76,9 @@ static uint32_t debugLastPrintMs = 0UL;
 static void debugPrint(const char *format, ...)
 {
     uint32_t now = millis();
-    if (now - debugLastPrintMs < DEBUG_RATE_MS) return;
+    if (debugLastPrintMs != 0UL && now - debugLastPrintMs < DEBUG_RATE_MS) {
+        return;
+    }
     if (!Serial.availableForWrite()) return; // drop instead of blocking
 
     uint8_t tail[256];
@@ -65,106 +87,147 @@ static void debugPrint(const char *format, ...)
     int n = vsnprintf((char *)tail, sizeof(tail), format, args);
     va_end(args);
 
+    if (n > (int)sizeof(tail) - 1) n = (int)sizeof(tail) - 1; // truncated
     if (n > 0) {
         int w = 0;
         while (w < n && Serial.availableForWrite()) {
             size_t chunk = min((size_t)(n - w), (size_t)SERIAL_DEBUG_CHUNK);
             Serial.write((const uint8_t *)tail + w, chunk);
-            w += chunk;
+            w += (int)chunk;
         }
     }
     debugLastPrintMs = now;
 }
 
-/* Heater control: always compute and update the duty (never freeze in the
- * deadband).  The safety layer gates it, but the duty is always written. */
-static void controlHeater(Pid *p, float temperature, uint32_t nowMs,
-                          bool safetyOk, float heaterDutyOut)
+/* Heater control: always compute and write a duty (never frozen in the
+ * deadband) and force 0 whenever the sensor is not trusted or a heater
+ * fault is latched.  Returns the duty actually applied (0..MAX_HEATER_DUTY).
+ * The .ino never calls faultSet directly: latching happens in safety.cpp
+ * (checkOvertemp/checkRunaway/checkNoRise/safetySensorFaultCheck). */
+static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk)
 {
-    float duty = pidCompute(p, temperature, nowMs);
+    /* pidCompute() itself returns 0.0 for an implausible temperature
+     * (it never fakes a reading; see pid.cpp). */
+    float duty = pidCompute(p, temp, nowMs);
 
-    // Soft over-temperature kill (heater forced 0 with hysteresis).
-    if (safetyOk && duty > 0.0f) {
-        bool requested = true;
-        safetySoftOvertemp(temperature, stateMachineTargetC(), &requested);
-        if (!requested) duty = 0.0f;
-    }
+    /* Soft over-temperature kill: heater 0 above setpoint + SOFT_MARGIN,
+     * with hysteresis (safety.cpp). */
+    bool requested = duty > 0.0f;
+    safetySoftOvertemp(temp, stateMachineTargetC(), &requested);
+    if (!requested) duty = 0.0f;
 
-    // Hard latched limit: force off and mark fault (cannot be bypassed).
-    if (temperature >= OVERTEMP_FAULT_C) {
+    /* Hard rules: a bad sensor, a latched SENSOR/OVERTEMP fault, or
+     * reaching OVERTEMP_FAULT_C forces the heater off (docs/safety-analysis.md). */
+    FaultCode fc = safetyFaultCode();
+    if (!sensorOk || fc == FAULT_SENSOR || fc == FAULT_OVERTEMP ||
+        temp >= OVERTEMP_FAULT_C) {
         duty = 0.0f;
-        faultSet(FAULT_OVERTEMP);
     }
 
     if (duty <= (float)MAX_HEATER_DUTY) {
         setHeaterPower((int)duty);
-        heaterDutyOut = duty;
     } else {
         heaterOff();
-        heaterDutyOut = 0.0f;
+        duty = 0.0f;
     }
+    return duty;
 }
 
-/* Motor control: cold-extrusion interlock only (fans are always-on,
- * not firmware-controlled). */
-static void controlMotor(uint8_t state, float temperature, bool safetyOk,
-                         float setpoint)
+/* Motor control: cold-extrusion interlock only (fans are always-on, not
+ * firmware-controlled).  Stops the motor unless the state is SM_RUNNING,
+ * safety is OK and the temperature is inside the window. */
+static void controlMotor(uint8_t state, float temp, bool safetyOk, float setpoint)
 {
-    if (!safetyOk || temperature < (setpoint - MOTOR_WINDOW_C)) {
+    if (!safetyOk || temp < (setpoint - MOTOR_WINDOW_C) || state != SM_RUNNING) {
         stepperStop();
         return;
     }
-    if (state == SM_RUNNING) {
-        stepperSetMicrostepping(2);
-        stepperSetMaxSpeed(MAX_STEPS_PER_SEC);
-        stepperStart();
-    } else {
-        stepperStop();
-    }
+    stepperSetMicrostepping(2);
+    stepperSetMaxSpeed(MAX_STEPS_PER_SEC);
+    stepperStart();
 }
 
 /* One control task pass.  The safety layer is checked every cycle and is
  * never bypassed by the state machine or by a command. */
-static void stepControl(float previousTemperature, float dt, uint32_t nowMs)
+static void stepControl(uint32_t nowMs)
 {
-    // 1) Read the sensor (SIM path if enabled).
+    /* 1) Read the sensor. */
     temperature = readSensor();
 
-    // 2) Sensor fault check (cannot be bypassed).
-    bool sensorOk = safetySensorFaultCheck(
-        temperature, stateMachineTargetC(), previousTemperature, nowMs,
-        heaterDutyLast, &sensorFaultCounter);
+    /* 2) Sensor fault check (cannot be bypassed). */
+    bool sensorOk = safetySensorFaultCheck(temperature, stateMachineTargetC(),
+                                           previousTemperature, nowMs,
+                                           heaterDutyLast, &sensorFaultCounter);
 
-    // 3) Safety gate: the state machine never runs if safety is not OK.
+    /* 3) Safety gate: the state machine never runs if safety is not OK. */
     bool safetyOk = safetyHealthy() && sensorOk;
 
-    // 4) Soft over-temperature kill (hysteresis, implemented in safety.cpp).
+    /* 4) Soft over-temperature kill (hysteresis, safety.cpp). */
     bool heaterRequested = true;
     float setpoint = stateMachineTargetC();
     safetySoftOvertemp(temperature, setpoint, &heaterRequested);
 
-    // 5) Latch hard over-temperature (>= OVERTEMP_FAULT_C).
+    /* 5) Latch hard over-temperature (>= OVERTEMP_FAULT_C). */
     checkOvertemp(temperature, &heaterRequested);
 
-    // 6) Latch thermal runaway.
+    /* 6) Latch thermal runaway. */
     checkRunaway(temperature, setpoint, nowMs, &heaterRequested);
 
-    // 7) Heater-no-rise latch.
+    /* 7) Heater-no-rise latch. */
     static uint8_t noRiseCounter = 0;
     checkNoRise(temperature, previousTemperature, heaterRequested, &noRiseCounter);
 
-    // 8) Heater control: always update the duty.
-    controlHeater(&pid, temperature, nowMs, safetyOk, heaterDutyLast);
+    /* 8) Heater control: always update the duty. */
+    heaterDutyLast = controlHeater(&pid, temperature, nowMs, sensorOk);
 
-    // 9) Motor control (cold-extrusion interlock).
+    /* 9) Motor control (cold-extrusion interlock). */
     controlMotor(stateMachineGetState(), temperature, safetyOk, setpoint);
 
-    // 10) State machine step.
+    /* 10) State machine step. */
     stateMachineStep(temperature, heaterRequested,
                      temperature >= (setpoint - MOTOR_WINDOW_C), nowMs);
 
-    // 11) Refresh previous temperature.
+    /* 11) Refresh the previous temperature for the next cycle. */
     previousTemperature = temperature;
+}
+
+/* T frame at 1 Hz (docs/uart-protocol.md).  Never blocks: if the UART TX
+ * buffer has no room the frame is dropped (the next one repeats in 1 s). */
+static void sendTFrame(uint32_t nowMs)
+{
+    if (nowMs - tFrameLastMs < 1000UL) return;
+    tFrameLastMs = nowMs;
+
+    char frame[MAX_FRAME_BYTES];
+    int32_t temp10 = (int32_t)(temperature * 10.0f);   // 0.1 C
+    int32_t setpoint = (int32_t)stateMachineTargetC(); // deg C
+    int32_t dutyPct = (int32_t)((heaterDutyLast * 100.0f) / (float)MAX_HEATER_DUTY);
+    int32_t state = (int32_t)stateMachineGetState();
+    float steps = stepperStepsPerSec();
+    uint8_t fault = (uint8_t)safetyFaultCode();
+    uint8_t flags = 0; // no SIM, no event bits in this build
+
+    int n = protocolBuildTelemetry(frame, (int)sizeof(frame), txSeq,
+                                   temp10, setpoint, dutyPct, state, steps,
+                                   fault, flags, uptimeMs);
+    if (n <= 0 || n > (int)sizeof(frame)) return;
+    if (Serial1.availableForWrite() < n) return; // drop, never block
+    Serial1.write((const uint8_t *)frame, (size_t)n);
+    txSeq++;
+}
+
+/* H frame at 1 Hz; same never-block rule as the T frame. */
+static void sendHeartbeat(uint32_t nowMs)
+{
+    if (nowMs - heartbeatLastMs < 1000UL) return;
+    heartbeatLastMs = nowMs;
+
+    char frame[MAX_FRAME_BYTES];
+    int n = protocolBuildHeartbeat(frame, (int)sizeof(frame), txSeq);
+    if (n <= 0 || n > (int)sizeof(frame)) return;
+    if (Serial1.availableForWrite() < n) return; // drop, never block
+    Serial1.write((const uint8_t *)frame, (size_t)n);
+    txSeq++;
 }
 
 /* setup(): heater OFF, motor stopped, state IDLE.  Nothing starts in
@@ -194,35 +257,37 @@ void setup()
     heaterOff();   // boot: heater OFF
     stepperStop(); // boot: motor stopped
 
-    wdtStart();
+    wdtStart(); // WDT enabled only when WDT_ENABLE=1
+
+    debugPrint("Boot complete: heater OFF, motor stopped, state IDLE.\n");
+    debugPrint("SIM_SENSOR=%d, CTRL_LOOP_MS=%lu, WDT_ENABLE=%d\n",
+               SIM_SENSOR, (unsigned long)CTRL_LOOP_MS, WDT_ENABLE);
 }
 
 /* loop(): non-blocking control loop with correct elapsed-time math. */
 void loop()
 {
-    static uint32_t lastLoopMs = 0UL;
-    static float lastTemp = 25.0f;
     uint32_t now = millis();
-
-    uint32_t loopDt = now - lastLoopMs;
-    if (loopDt >= controlLoopMs) {
-        while (loopDt > 0) {
-            float dt = (float)controlLoopMs / 1000.0f;
-            if (dt <= 0.0f) dt = 0.001f;
-            stepControl(lastTemp, dt, now);
-            loopDt -= controlLoopMs;
-        }
-        lastTemp = temperature;
-    }
-    lastLoopMs = now;
     uptimeMs = now;
 
-    updateLinkPolicy(stateMachineGetState(), sensorValid(temperature), safetyHealthy());
+    /* Fixed-rate control scheduling: one control task every controlLoopMs.
+     * Unsigned subtraction is rollover-safe; previousControlMs advances to
+     * the actual run time, so there is no drift and no burst of catch-up
+     * steps after a stall, and the dt seen by the PID is real elapsed time. */
+    if (now - previousControlMs >= controlLoopMs) {
+        previousControlMs = now;
 
-    sendTFrame();
-    sendHeartbeat();
-    wdtFeed();
-    debugPrint("state=%d temp=%.1fC duty=%.0f steps=%d fault=%d\n",
-               (int)stateMachineGetState(), temperature, heaterDutyLast,
-               (int)stepperStepsPerSec(), (int)safetyFaultCode());
+        stepControl(now);
+
+        /* Feed the WDT only after the control task has run. */
+        wdtFeed();
+
+        debugPrint("state=%d temp=%.1fC duty=%.0f steps=%d fault=%d\n",
+                   (int)stateMachineGetState(), temperature, heaterDutyLast,
+                   (int)stepperStepsPerSec(), (int)safetyFaultCode());
+    }
+
+    /* Frames out to the ESP32 (1 Hz each; dropped instead of blocking). */
+    sendTFrame(now);
+    sendHeartbeat(now);
 }
