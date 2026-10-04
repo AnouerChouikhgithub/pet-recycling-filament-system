@@ -129,9 +129,17 @@ float pidCompute(Pid *p, float temperature, uint32_t nowMs)
 
     if (dt <= 0.0f) dt = 0.001f; // guard against zero/negative dt
 
-    // Measurement sanity: fall back to the setpoint.
-    if (temperature < TEMP_MIN_VALID || temperature > TEMP_MAX_VALID) {
-        temperature = p->error > 0.0f ? p->setpoint : p->setpoint;
+    // SAFETY: never fake the temperature.  An implausible reading -
+    // outside [TEMP_MIN_VALID, TEMP_MAX_VALID], and NaN too, because the
+    // negated conjunction catches it - forces duty 0 immediately: no
+    // error is computed and the integrator does NOT advance, so the
+    // heater cannot hold a nonzero duty on a dead sensor.  The control
+    // path latches SENSOR_FAULT on the same cycle (safetySensorFaultCheck
+    // in safety.cpp); pid.cpp only guarantees the output goes to 0.
+    if (!(temperature >= TEMP_MIN_VALID && temperature <= TEMP_MAX_VALID)) {
+        p->output = 0.0f;
+        p->dutyTarget = 0.0f;
+        return 0.0f;
     }
 
     p->error = p->setpoint - temperature;
