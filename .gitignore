@@ -9,3 +9,5 @@ build/
 .vscode/
 .DS_Store
 Thumbs.db
+
+compile-out.txt
