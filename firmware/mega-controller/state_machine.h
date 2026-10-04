@@ -27,6 +27,19 @@ extern "C" {
 #define OPERATION_MODE_LOCAL_AUTONOMOUS   0
 #define OPERATION_MODE_REMOTE_CONTROLLED  1
 
+/* Machine states.  Public so the control path can compare against them
+ * (e.g. motor only while SM_RUNNING); values map to backend statuses. */
+typedef enum {
+    SM_IDLE = 0,
+    SM_HEATING,
+    SM_READY,
+    SM_RUNNING,
+    SM_PAUSED,
+    SM_COOLING,
+    SM_FAULT,
+    SM_COUNT
+} MachineState;
+
 void stateMachineSetOperationMode(uint8_t mode);
 uint8_t stateMachineOperationMode(void);
 void stateMachineStep(float temperature, bool heaterRequested,

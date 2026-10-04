@@ -20,15 +20,9 @@
 #include <Arduino.h>
 #include <avr/wdt.h>
 
-typedef enum {
-    FAULT_SENSOR = 1,
-    FAULT_OVERTEMP,
-    FAULT_HEATER_NO_RISE,
-    FAULT_THERMAL_RUNAWAY,
-    FAULT_COLD_EXTRUSION,
-    FAULT_WATCHDOG,
-    FAULT_COUNT
-} FaultCode;
+/* FaultCode (FAULT_SENSOR..FAULT_COUNT) comes from safety.h; faultSet()
+ * and faultClear() stay file-local so no other module can flip a latch
+ * directly. */
 
 typedef struct {
     bool latched;
@@ -156,7 +150,6 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
     static uint32_t rateCheckStart = 0UL;
     static bool rising = false;
     static uint32_t stuckOnStart = 0UL;
-    static uint8_t stuckCount = 0;
 
     bool sensorFault = false;
 
@@ -199,7 +192,7 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
     return !sensorFault;
 }
 
-static inline bool safetyFaultActive(void)
+bool safetyFaultActive(void)
 {
     for (uint8_t i = 0; i < FAULT_COUNT; ++i) {
         if (faultStates[i].latched) return true;
@@ -207,15 +200,15 @@ static inline bool safetyFaultActive(void)
     return false;
 }
 
-static inline FaultCode safetyFaultCode(void)
+FaultCode safetyFaultCode(void)
 {
     for (uint8_t i = 0; i < FAULT_COUNT; ++i) {
         if (faultStates[i].latched) return (FaultCode)i;
     }
-    return (FaultCode)0;
+    return FAULT_NONE;
 }
 
-static inline bool safetySafeForRun(void)
+bool safetySafeForRun(void)
 {
     FaultCode fc = safetyFaultCode();
     return (fc != FAULT_OVERTEMP && fc != FAULT_SENSOR &&
@@ -223,7 +216,7 @@ static inline bool safetySafeForRun(void)
             fc != FAULT_WATCHDOG);
 }
 
-static inline bool safetyMotorAllowed(float temperature, float setpoint)
+bool safetyMotorAllowed(float temperature, float setpoint)
 {
     return temperature >= (setpoint - MOTOR_WINDOW_C);
 }

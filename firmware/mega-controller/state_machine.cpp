@@ -23,19 +23,9 @@
 
 #include "config.h"
 #include "state_machine.h"
+#include "safety.h"
 
 #include <Arduino.h>
-
-typedef enum {
-    SM_IDLE = 0,
-    SM_HEATING,
-    SM_READY,
-    SM_RUNNING,
-    SM_PAUSED,
-    SM_COOLING,
-    SM_FAULT,
-    SM_COUNT
-} MachineState;
 
 static volatile uint32_t heartbeatLostMs = 0UL;
 static volatile uint8_t linkLostCount = 0;
@@ -98,12 +88,12 @@ static inline bool canTransitionFrom(MachineState from, MachineState to)
     }
 }
 
-static inline bool sensorValid(float temperature)
+bool sensorValid(float temperature)
 {
     return temperature >= TEMP_MIN_VALID && temperature <= TEMP_MAX_VALID;
 }
 
-static inline bool safetyHealthy(void)
+bool safetyHealthy(void)
 {
     return !safetyFaultActive();
 }

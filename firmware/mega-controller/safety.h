@@ -6,16 +6,32 @@
 
 #pragma once
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/* Fault codes (see docs/uart-protocol.md and docs/safety-analysis.md).
+ * The latches themselves are private to safety.cpp: faultSet() and
+ * faultClear() are file-local there.  Callers latch faults only through
+ * the public functions below (checkOvertemp, checkRunaway, checkNoRise,
+ * safetySensorFaultCheck) and query them through safetyFaultCode(). */
+typedef enum {
+    FAULT_NONE = 0,
+    FAULT_SENSOR = 1,
+    FAULT_OVERTEMP,
+    FAULT_HEATER_NO_RISE,
+    FAULT_THERMAL_RUNAWAY,
+    FAULT_COLD_EXTRUSION,
+    FAULT_WATCHDOG,
+    FAULT_COUNT
+} FaultCode;
+
 /* Safety layer API. */
 void safetyInit(void);
-void faultSet(int fault);
-bool faultClear(int fault, float temperature, float setpoint);
 bool safetyFaultActive(void);
-int safetyFaultCode(void);
+FaultCode safetyFaultCode(void);
 bool safetySafeForRun(void);
 bool safetyMotorAllowed(float temperature, float setpoint);
 
