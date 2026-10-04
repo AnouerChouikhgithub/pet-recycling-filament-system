@@ -25,8 +25,8 @@
 
 #include "telemetry.h"
 
-#include <cstdint>
-#include <cstring>
+#include <stdint.h>
+#include <stdio.h>
 
 /* Map the Mega T-frame into the backend-contract telemetry JSON.
  * Returns the JSON in buf (null-terminated). */
