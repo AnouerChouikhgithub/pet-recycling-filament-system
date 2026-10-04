@@ -2,6 +2,7 @@
  * controller (Arduino Mega 2560, ATmega2560).
  *
  * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. HARD RULES:
+ * Status: UNTESTED on hardware.
  *
  * 1. NOTHING can be verified on real hardware in this session.
  *    Every document and every header comment must say "UNTESTED on

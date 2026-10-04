@@ -1,6 +1,8 @@
 /*
  * secrets.example.h - EXAMPLE ONLY. Never commit real credentials.
  *
+ * This file is UNTESTED on hardware.
+ *
  * Copy to secrets.h (git-ignored) and fill in:
  *   - the ESP32 Wi-Fi SSID and password
  *   - the Wi-Fi station password
