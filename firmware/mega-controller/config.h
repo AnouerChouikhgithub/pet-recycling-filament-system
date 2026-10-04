@@ -91,6 +91,15 @@
 #define ADC_RAILS_MARGIN     8    // reject ADC within N counts of 0 or 1023
 #define ADC_MIN_VALID          0  // average ADC valid range
 #define ADC_MAX_VALID        1023
+// Sensor plausibility window for the COMPUTED temperature (deg C).
+// Outside this window the reading is not trusted: the sensor fault is
+// latched (safety.cpp) and the heater is forced to 0.  The floor is below
+// any plausible ambient, so a shorted or open divider (which converts to
+// about -273 C) is always rejected.  The ceiling sits well above
+// OVERTEMP_FAULT_C (260 C) so a real over-temperature is reported as
+// OVERTEMP_FAULT, not as an implausible-sensor fault.
+#define TEMP_MIN_VALID    -10.0f   // deg C, sensor plausibility floor
+#define TEMP_MAX_VALID    400.0f   // deg C, sensor plausibility ceiling
 
 // --- PID ------------------------------------------------------------------
 #define DEFAULT_TARGET_C    245.0f   // PET extrusion target
