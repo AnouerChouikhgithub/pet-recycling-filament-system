@@ -21,25 +21,25 @@ machine (process tests).  No auto-tune is provided in this session.
 ### ADC quantisation (computed from the beta formula)
 
 At 245 C for R25=100k, B=3950, the thermistor resistance is approx
-R ≈ 330 ohm (estimated; confirm on the real part).  With Rs (series
+R ~= 330 ohm (estimated; confirm on the real part).  With Rs (series
 resistor) = 100k:
 
-- Divider current = 5/(100000+330) ≈ 0.0498 mA.
-- Thermistor voltage ≈ 5 * 330/(103300) ≈ 0.0163 V.
-- One ADC count = 5/1023 ≈ 4.888 mV.
-- Resistance per count = Rs * dV / (Vcc - dV) ≈ 100000 * 0.004888 /
-  (5 - 0.004888) ≈ 98 ohm.
-- One ADC count ≈ -1.75 C (temperature resolution of the ADC grid).
+- Divider current = 5/(100000+330) ~= 0.0498 mA.
+- Thermistor voltage ~= 5 * 330/(103300) ~= 0.0163 V.
+- One ADC count = 5/1023 ~= 4.888 mV.
+- Resistance per count = Rs * dV / (Vcc - dV) ~= 100000 * 0.004888 /
+  (5 - 0.004888) ~= 98 ohm.
+- One ADC count ~= -1.75 C (temperature resolution of the ADC grid).
 
 With Rs = 4.7k:
 
-- Resistance per count ≈ 4.7k * 0.004888 / (5 - 0.004888) ≈ 4.5 ohm.
-- One ADC count ≈ -0.18 C.
+- Resistance per count ~= 4.7k * 0.004888 / (5 - 0.004888) ~= 4.5 ohm.
+- One ADC count ~= -0.18 C.
 
 With Rs = 1k:
 
-- Resistance per count ≈ 0.98 ohm.
-- One ADC count ≈ -0.017 C.
+- Resistance per count ~= 0.98 ohm.
+- One ADC count ~= -0.017 C.
 
 These are ESTIMATES to confirm on the real part.  The real thermistor,
 series resistor and node capacitance decide the real resolution.

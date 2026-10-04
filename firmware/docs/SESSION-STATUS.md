@@ -6,30 +6,42 @@ Date: 2026-10-04.  Owner: Anouer.  Branch: `feat/firmware-v2`.  Tag set:
 ## Git log (feat/firmware-v2)
 
 ```text
-6e05a71 Merge pull request #1 from AnouerChouikhgithub/docs/readme-overhaul   (origin/main)
-<new commits below>
+18bdb07 chore: ignore compile output
+a0f5bb1 chore: ignore build artifacts
+7cc9fb0 chore: ignore firmware secrets.h
+5932292 feat(firmware): v2 mega-controller and esp32-gateway (UNTESTED, not compiled)
+-- this session: compile-error fixes, one commit per root cause --
+b26b7d9 fix(firmware): define TEMP_MIN_VALID/TEMP_MAX_VALID in config.h (root cause 2)
+0f538f6 fix(firmware): define struct Pid completely in pid.h (root cause 1)
+3c0ea53 fix(firmware): add stdint.h/stdio.h to AVR headers (root cause 3)
+0399e6a fix(firmware): implement beta equation in thermistorToCelsius (root cause 5)
+a2dec1f fix(firmware): reconcile safety.h/safety.cpp and state_machine linkage (root cause 4)
+36e2463 fix(firmware): rewrite mega-controller.ino as a coherent entry point (root cause 6)
+056d0b7 fix(firmware): invalid sensor forces PID duty to 0 instead of faking it (root cause 7)
 ```
 
 ## Files changed (structural repair)
 
-- `firmware/mega-controller/config.h` — rewritten (correct Timer0/Timer1 doc,
+- `firmware/mega-controller/config.h` - rewritten (correct Timer0/Timer1 doc,
   relative `MOTOR_WINDOW_C` default 15 deg C, all constants with units).
-- `firmware/mega-controller/*` — converted `.c` -> `.cpp` (every module uses
+- `firmware/mega-controller/*` - converted `.c` -> `.cpp` (every module uses
   Arduino C++ API, so `.c` would not compile). All internal globals are
   `static`; no duplicate globals. Exactly one `setup()` and one `loop()` in
   `mega-controller.ino`. `main.cpp` deleted.
-- `firmware/mega-controller/mega-controller.ino` — rewritten as a thin
+- `firmware/mega-controller/mega-controller.ino` - rewritten as a thin
   setup()/loop() entry point calling the modules. Old v1 sketch logic
   removed.
-- `firmware/mega-controller/stepper.cpp` — OCR compare recomputed from
-  `currentStepsPerSec` in `stepperSetSpeed()`; ISR records `lastStepMs`;
-  enable/disable idempotent.
-- `firmware/mega-controller/pid.cpp` — `pidSetGains()` now sets real struct
+- `firmware/mega-controller/stepper.cpp` - ISR records `lastStepMs`;
+  enable/disable idempotent.  KNOWN GAP: OCR3A is never written and
+  `stepperSetSpeed()` is never called, so the step rate is uncontrolled
+  when the timer is enabled - see docs/COMPILE-REPORT.md finding M2
+  (fix before the first powered stepper test).
+- `firmware/mega-controller/pid.cpp` - `pidSetGains()` now sets real struct
   fields (no illegal macro assignment). Gains kept as defaults Kp 5 / Ki 0.1 /
   Kd 30 (starting point, not tuned).
-- `firmware/mega-controller/safety.cpp` — sensor-fault check added and
+- `firmware/mega-controller/safety.cpp` - sensor-fault check added and
   called every cycle; cold-extrusion uses the relative window.
-- `firmware/mega-controller/state_machine.cpp` — motor window now relative
+- `firmware/mega-controller/state_machine.cpp` - motor window now relative
   (`temperature >= setpoint - MOTOR_WINDOW_C`).
 
 ## Safety function table (called from where, and test status)
@@ -47,7 +59,7 @@ from where | test (or "no test").
 | Thermal runaway | safety.cpp `checkRunaway()` | stepControl(), every cycle | no test |
 | Cold-extrusion interlock (relative window) | safety.cpp `safetyMotorAllowed()` / state_machine.cpp | stepControl() + stateMachineStep() | no test |
 | Watchdog (WDT_ENABLE feed) | watchdog.cpp `wdtStart()`/`wdtFeed()` | setup(); loop() | no test |
-| Link-loss policy (REMOTE_CONTROLLED) | state_machine.cpp `linkLostStart/Update/Active` | loop() | no test |
+| Link-loss policy (REMOTE_CONTROLLED) | state_machine.cpp `linkLostActive()` | never called - no RX parser feeds it (COMPILE-REPORT M5) | no test |
 
 ## Fixed safety invariants
 
@@ -120,7 +132,7 @@ open/short, fault latching, cold-extrusion interlock, command dedupe,
 "FAULT refuses START") were written for a C++ host compiler. `g++` is NOT
 installed, so **host tests: NOT RUN**. Do not fake results.
 
-## Pending TODO(anouer) markers (unchanged — hardware confirmation required)
+## Pending TODO(anouer) markers (unchanged - hardware confirmation required)
 
 - Series resistor, thermistor type, divider topology (thermistor.c).
 - MOTOR_MIN_TEMP_C / MOTOR_WINDOW_C default 15 (process tests).
@@ -139,3 +151,40 @@ installed, so **host tests: NOT RUN**. Do not fake results.
 3. Create `firmware/esp32-gateway/secrets.h` with Wi-Fi/MQTT credentials.
 4. Verify the pin map against the schematic (confirm 100% on the machine).
 5. Run bench tests 0-7 before any power-on of the heater.
+
+## Session: compile-error fixes (root causes 1-7) + one safety bug
+
+Input: `compile-out.txt` (repo root) = real avr-gcc 7.3 output from the
+owner's Windows PC (`arduino-cli compile --fqbn arduino:avr:mega
+firmware\mega-controller`, AVR core 1.8.8), 201 errors.
+
+- All SEVEN claimed root causes verified TRUE (none false); fixed in one
+  commit each (see the git log block above). Details and the per-file
+  static review: `firmware/docs/COMPILE-REPORT.md`.
+- Safety bug fixed: pidCompute no longer substitutes the setpoint for an
+  invalid temperature; out-of-range/NaN -> duty 0, integrator not advanced,
+  SENSOR_FAULT latched by safetySensorFaultCheck on the same cycle, and
+  controlHeater forces duty 0 while a SENSOR/OVERTEMP fault is latched.
+  Repo-wide search found no other faked temperature and no other heater
+  actuation call site.
+- mega-controller.ino rewritten: file-scope control state, setup() boots
+  heater OFF / motor stopped / IDLE, loop() fixed-rate by unsigned millis()
+  math, wdtFeed only after a control step, T/H frames 1 Hz and
+  never-blocking, no delay(), no blocking Serial.print, no direct faultSet.
+- Static review completed for every mega-controller .cpp and header AND for
+  esp32-gateway (identifier/declared-header check, header self-containment,
+  decl==def, STRINGIFY, secrets.h, library names + install commands, no
+  AVR-only code). Findings: mega M1-M6, gateway G1-G10 in COMPILE-REPORT.
+- esp32-gateway code was NOT modified this session (scope: mega-controller
+  only). Six compile blockers (G1-G6) are expected on the installed ESP32
+  core 3.3.11 - owner must fix before the first gateway build.
+- ASCII sweep: em-dash and approx-glyph bytes removed from
+  SESSION-STATUS.md and tuning-guide.md; all firmware sources and docs are
+  ASCII-only now (verified with LC_ALL=C grep).
+
+**Result: NOT COMPILED BY THIS AGENT; owner recompiles with arduino-cli on
+Windows.** Host tests: NOT RUN (no host compiler). Attempts-rule log: no
+problem exceeded 3 attempts this session (the read-files/writes tool being
+unreliable was worked around with shell redirection + read-back on the
+first try; note for future sessions: the read tool returns STALE cached
+file content in this environment - always verify with `cat`/`git diff`).
