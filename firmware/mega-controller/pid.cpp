@@ -54,27 +54,8 @@
 #define PID_DEADBAND   0.35f
 
 /* -----------------------------------------------------------------------
- *  State
+ *  Note: the Pid struct definition lives in pid.h so callers can embed it.
  * ----------------------------------------------------------------------- */
-typedef struct {
-    float kp;            // proportional gain
-    float ki;            // integral gain
-    float kd;            // derivative gain
-    float setpoint;      // current setpoint (ramped toward target)
-    float target;        // target temperature (deg C)
-
-    float error;         // setpoint - measurement
-    float integral;      // accumulated error
-    float lastError;     // previous error (for derivative)
-
-    float derivFiltered; // low-pass filtered derivative
-    float lastDerivative; // previous filtered derivative (for slew)
-
-    uint32_t lastTimeMs; // previous loop timestamp
-    float output;        // current heater duty (0..MAX_HEATER_DUTY)
-    float dutyTarget;    // slew-path target for the output
-    uint8_t state;       // HEATING/READY -> reset integrator bumplessly
-} Pid;
 
 void pidInit(Pid *p, float target, int8_t operationMode)
 {
@@ -136,7 +117,7 @@ static inline float pidComputeDerivative(Pid *p, float dt)
     return p->derivFiltered;
 }
 
-static inline float pidCompute(Pid *p, float temperature, uint32_t nowMs)
+float pidCompute(Pid *p, float temperature, uint32_t nowMs)
 {
     float dt = 0.0f;
     if (p->lastTimeMs != 0UL) {
