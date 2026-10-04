@@ -1,3 +1,11 @@
 
 firmware/esp32-gateway/secrets.h
 secrets.h
+
+build/
+*.hex
+*.elf
+*.bin
+.vscode/
+.DS_Store
+Thumbs.db
