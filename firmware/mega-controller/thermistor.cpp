@@ -34,11 +34,15 @@ static int gatherAdcValues(void)
     return sum;
 }
 
-/* Average raw ADC value, or -1 on a fault (ADC near both rails). */
+/* Average raw ADC value, or -1 on a fault (ADC near both rails).
+ * ADC_RAILS_MARGIN rejects readings within N counts of 0 or 1023:
+ * an open thermistor (R -> inf) rails at 1023 and a shorted one at 0,
+ * so both report as invalid instead of a plausible-looking temperature. */
 int thermistorRead(void)
 {
     int adc = gatherAdcValues() / (int)THERMISTOR_OVERSAMPLE;
-    if (adc < ADC_MIN_VALID || adc > ADC_MAX_VALID) {
+    if (adc < ADC_MIN_VALID + ADC_RAILS_MARGIN ||
+        adc > ADC_MAX_VALID - ADC_RAILS_MARGIN) {
         return -1; // rail / invalid
     }
     return adc;

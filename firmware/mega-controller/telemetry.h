@@ -1,11 +1,14 @@
-/* telemetry.h - Telemetry JSON contract for the ESP32 gateway.
+/* telemetry.h - Telemetry JSON contract (host reference implementation).
  *
  * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. NOT HARDWARE-VERIFIED in
  * this session: UNTESTED on hardware.
  *
  * The Mega emits line-delimited ASCII frames (protocol.cpp).  The ESP32
- * converts the T frames into JSON.  The backend contract accepts exactly
- * these fields:
+ * converts the T frames into JSON - the gateway implementation in
+ * firmware/esp32-gateway/esp32-gateway.ino is the AUTHORITATIVE one that
+ * ships on the wire; this module is a reference of the same mapping and
+ * is never called by the Mega runtime (the linker discards it).
+ * The backend contract accepts exactly these fields:
  *
  *   temperature     - real, 0.1 C (Mega emits integer tenths of deg C)
  *   targetTemperature - real, heater setpoint

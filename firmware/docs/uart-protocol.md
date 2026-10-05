@@ -1,95 +1,188 @@
-# UART Protocol (ESP32 <-> Mega)
+# UART Protocol (ESP32 <-> Mega) - v1, implemented
 
-Version 1, line-delimited ASCII.  Serial1 (Mega) <-> UART2 (ESP32, GPIO16
-RX / GPIO17 TX), 115200 8N1, no flow control.  No dynamic memory on the
-Mega; integers only on the Mega (no float parsing).  Floats are encoded as
-integers in 1/10 deg C on the telemetry frames.
+Status: UNTESTED on hardware (bench tests pending).
 
-## Frame (Mega -> ESP32)
+Line-delimited ASCII.  Mega Serial1 (TX1 pin 18 / RX1 pin 19) <-> ESP32
+UART1 (GPIO26 RX / GPIO25 TX), 115200 8N1, no flow control.
+
+No dynamic memory on the Mega; integers only on the Mega (no float
+parsing).  Floats travel as integers scaled by 10 (0.1 fixed-point).
+
+## Frame
 
 ```
-$3W,<ver>,<type>,<seq>,<fields...>*<CRC16-hex>\n
+$3W,<ver>,<type>,<seq>[,<field>...]*<CRC16-hex>\r\n
 ```
 
-- `CRC-16/CCITT-FALSE` over the bytes between `$` and `*`.
-- Max frame 96 bytes.
-- `seq` is a per-direction sequence number.  The Mega uses it for the T and
-  H frames (see below).
-- Unknown version -> NACK and ignore.
+- ASCII only.  Exactly one frame per line, CRLF (the parsers also accept
+  a bare LF).
+- `ver` is 1.  Frames with any other version are dropped (and logged on
+  the ESP32).
+- `seq` is a per-direction counter (Mega counts frames it sends; the
+  ESP32 counts C frames).  Sequence gaps are diagnostic only - there is
+  no retransmission, nothing is rejected because of a gap.
+- Maximum frame size on the wire: 96 bytes including `$`, `*CRC` and
+  CRLF (MAX_FRAME_BYTES on both sides).
+- **CRC-16/CCITT-FALSE**: poly 0x1021, init 0xFFFF, no reflection,
+  xor-out 0, computed over ALL bytes from `$` (inclusive) up to but NOT
+  including `*`.  The CRC hex is 4 uppercase digits.
+
+### Verified CRC test vectors (firmware/tests/crc16-check.ps1)
+
+| Input (CRC scope) | CRC-16/CCITT-FALSE |
+|---|---|
+| `""` (empty) | `0xFFFF` |
+| `"A"` | `0xB915` |
+| `"12345678"` | `0xA12B` |
+| `"123456789"` (canonical check value) | `0x29B1` |
+| `"$3W,1,T,0,2450,245,20,3,500,0,0,1000"` (T body) | `0x2C6E` |
+| `"$3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295"` (C body) | `0x9ED6` |
+| `"$3W,1,H,0"` (H body) | `0x7FE7` |
+
+NOTE: the previous revision of this document claimed `"" -> 0x29B1` and
+`"12345678" -> 0x95C7`; those values were wrong and are superseded by
+the table above (verified against the published check values with an
+independent PowerShell reference implementation).
 
 ### Frame types
 
-| Type | Direction | Frequency | Fields |
+| Type | Direction | Rate | Fields (after seq) |
 |---|---|---|---|
-| `T` | Mega -> ESP32 | 1 Hz | temperature (0.1 C), setpoint, heater duty %, state, motor steps/s, active fault code, flags, uptime ms |
-| `S` | Mega -> ESP32 | event | state change, events |
-| `E` | Mega -> ESP32 | event | fault/event with fault code |
-| `H` | both directions | 1 Hz | health (heartbeat) |
-| `C` | ESP32 -> Mega | on demand | command name, argument, commandId |
-| `A` | Mega -> ESP32 | on demand | commandId, accepted or reason code |
+| `T` | Mega -> ESP32 | 1 Hz | temp10, setpoint C, dutyPct, state, steps/s, fault, flags, uptimeMs |
+| `H` | both ways | 1 Hz | none |
+| `C` | ESP32 -> Mega | on demand | commandId, type, value10, expiresAt |
+| `A` | Mega -> ESP32 | per C | commandId, accepted(0/1), reasonCode |
 
-The Mega never blocks.  The receive path is a ring buffer; garbage is
-ignored, bad-CRC frames are dropped and resynced on newline.
+- `temp10` = temperature * 10 (0.1 C units).  `dutyPct` = heater PWM 0..100.
+- `state` = Mega machine state: 0 IDLE, 1 HEATING, 2 READY, 3 RUNNING,
+  4 PAUSED, 5 COOLING, 6 FAULT.
+- `fault` = Mega FaultCode: 0 NONE, 1 SENSOR, 2 OVERTEMP, 3 HEATER_NO_RISE,
+  4 THERMAL_RUNAWAY, 5 COLD_EXTRUSION, 6 WATCHDOG.
+- `flags` = reserved (0 today).
+- `value10` = command value * 10 (integer wire format; 0 when the command
+  takes no value).  `expiresAt` = epoch seconds; the Mega NACKs
+  NACK_EXPIRED when it is 0 (the ESP32 fills it; the Mega has no clock).
 
-## CRC-16/CCITT-FALSE test vectors (both implementations and the host
-tests must reproduce these)
+### Example frames
 
 ```
-Input:   ""        (empty)           -> 0x29B1
-Input:   "12345678"              -> 0x95C7
-Input:   "$3W"                   -> 0x3F8A
-Input:   "$3W,T,0,250,245,100,1,0,0,0,42\n" -> 0xD20C (sample, verify)
+$3W,1,T,0,2450,245,20,3,500,0,0,1000*2C6E\r\n     telemetry: 245.0 C, sp 245, duty 20%, RUNNING, 500 st/s
+$3W,1,H,0*7FE7\r\n                                 heartbeat
+$3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295*9ED6\r\n
+$3W,1,A,0,testcmd,1,0*...\r\n                      ACK accepted, reason 0 (NACK_OK)
 ```
 
-The empty-input and "12345678" vectors are the required vectors.  A frame
-built with the protocol builders in protocol.c / the ESP32 must match
-`$3W,<ver>,T,<seq>,<temp10>,<setpoint>,<duty>,<state>,<steps>,<fault>,<flags>,<uptime>*<crc>\n`.
+## Receive-path rules (both sides)
 
-## Reason-code table
+- No dynamic memory, no blocking calls, no Serial logging inside the
+  frame path (logging happens in the caller, rate-limited).
+- Framing starts at `$`; a line longer than MAX_FRAME_BYTES is dropped
+  and the receiver resynchronises on the next CRLF.
+- Bad CRC: frame dropped, `badCrc` counter incremented, resync on CRLF.
+- Unknown frame type: dropped, `malformed` counter incremented.
+- The Mega polls Serial1 from loop() (the standard Arduino core RX ISR
+  feeds the core's FIFO; no custom ISR is installed).  The ESP32 polls
+  MegaLink from loop() (the ESP-IDF UART driver FIFO; no custom ISR).
 
-| Code | Meaning |
+## Commands (C frame -> stateMachineApplyCommand)
+
+Commands are REQUESTS.  The Mega validates against its own limits and
+state and answers every C frame with an A frame.  Unsupported commands
+are refused explicitly - never silently accepted.
+
+| Type | Value (range at gateway == Mega) | Mega action | Rejections |
+|---|---|---|---|
+| `start` | none | REMOTE: IDLE/PAUSED -> HEATING (heater on; motor engages in window) | NACK_UNHEALTHY if safety not healthy; NACK_INVALID_STATE in FAULT |
+| `pause` | none | motor stops, heater keeps regulating (SM_PAUSED) | NACK_INVALID_STATE if not RUNNING |
+| `resume` | none | PAUSED -> RUNNING | NACK_INVALID_STATE otherwise |
+| `stop` | none | heater + motor off (SM_COOLING) | NACK_INVALID_STATE if already IDLE/COOLING |
+| `setTargetTemperature` | deg C, [20, 260] | PID target (slew-ramped) | NACK_INVALID_VALUE out of range |
+| `setMotorSpeed` | steps/s, (0, 2500] | stepper rate (live update, clamped) | NACK_INVALID_VALUE out of range |
+| `setFan` | % [0,100] | NOT SUPPORTED - fans are always-on hardware | NACK_UNSUPPORTED (always) |
+
+- Unknown type -> NACK_UNKNOWN_COMMAND.  Malformed fields -> NACK_BAD_FORMAT.
+- expiresAt == 0 -> NACK_EXPIRED (the ESP32 enforces real expiry with its
+  NTP clock before forwarding).
+- Energy-adding commands (start, resume) additionally require a healthy
+  safety layer; setTargetTemperature/setMotorSpeed are refused in FAULT.
+
+### Reason codes (A frame)
+
+| Code | Name |
 |---|---|
-| `NACK_OK` | command accepted |
-| `NACK_UNSUPPORTED` | command not supported (fans, filament diameter, ...) |
-| `NACK_INVALID_STATE` | command rejected because state is unsafe (FAULT) |
-| `NACK_INVALID_VALUE` | value out of range |
-| `NACK_BAD_CRC` | bad CRC |
-| `NACK_BAD_FORMAT` | unrecognized format |
-| `NACK_UNKNOWN_COMMAND` | unknown command name |
-| `NACK_EXPIRED` | command expired |
-| `NACK_TIMEOUT` | Mega did not ACK within timeout |
-| `NACK_UNHEALTHY` | safety layer not healthy |
+| 0 | NACK_OK |
+| 1 | NACK_UNSUPPORTED |
+| 2 | NACK_INVALID_STATE |
+| 3 | NACK_INVALID_VALUE |
+| 4 | NACK_BAD_CRC |
+| 5 | NACK_BAD_FORMAT |
+| 6 | NACK_UNKNOWN_COMMAND |
+| 7 | NACK_EXPIRED |
+| 8 | NACK_TIMEOUT |
+| 9 | NACK_UNHEALTHY |
 
-## Version handling
+The ESP32 ACK wait is 2 s (ACK_WAIT_MS); on timeout it publishes a
+command_ack event with reason 8 (NACK_TIMEOUT) - the device is NOT
+considered acknowledged without a real A frame.
 
-Only version 1 is implemented.  Unknown version -> NACK and ignore.
+## MQTT mapping (ESP32 gateway)
 
-## Commands (ESP32 -> Mega) are REQUESTS
+Topics (must match the backend MqttTopicBuilder and mosquitto ACL):
 
-The Mega validates every command against its own limits and state and may
-refuse with a reason code.  Commands that add energy (START, RESUME, raising
-the setpoint) are refused in FAULT and accepted only when the safety layer
-is healthy.
+```
+{prefix}/machines/{identifier}/telemetry   device -> backend, QoS 1, retain off
+{prefix}/machines/{identifier}/status      device -> backend, QoS 1, retain on (LWT)
+{prefix}/machines/{identifier}/events      device -> backend, QoS 1, retain off
+{prefix}/machines/{identifier}/commands    backend -> device, QoS 1, retain off
+```
 
-### Command names (backend contract)
+- `{prefix}` = `3awedlou`, `{identifier}` = MACHINE_IDENTIFIER (secrets.h),
+  which must equal the MQTT username (broker ACL `%u` patterns).
+- The gateway subscribes to `.../commands` only after CONNACK and again on
+  every reconnect.
+- Telemetry JSON (backend contract fields only; any subset is valid):
 
-| Backend command | Mega action | NACK reason if not applicable |
-|---|---|---|
-| `start` | start motor + heater (POWER_ON) | NACK_UNSUPPORTED if a fan only command |
-| `pause` | stop motor (heater keeps safe regulation) | NACK_INVALID_STATE |
-| `resume` | resume motor | NACK_INVALID_STATE |
-| `stop` | stop heater and motor | NACK_INVALID_STATE |
-| `setTargetTemperature` | set PID target (max 260 C, TODO confirm) | NACK_INVALID_VALUE |
-| `setMotorSpeed` | set motor steps/s | NACK_UNSUPPORTED |
-| `setFan` | fan is always-on - NOT supported | NACK_UNSUPPORTED |
+```json
+{"temperature":245.2,"targetTemperature":245.0,"heaterState":true,
+ "motorState":true,"motorSpeed":500,"status":"extruding"}
+```
 
-The ESP32 never switches outputs; it only relays validated requests.
+  - temperature: temp10/10.  targetTemperature: Mega setpoint.
+  - heaterState: dutyPct > 0.  motorState: steps/s > 0.
+  - motorSpeed: the stepper rate in steps/s (NOT RPM - documented as
+    steps/s until the owner confirms the mechanical conversion constant).
+  - status mapping: IDLE->idle, HEATING->heating, READY->heating,
+    RUNNING->extruding, PAUSED->paused, COOLING->idle, FAULT->error
+    (also "error" whenever fault != 0).
+  - fanState, filamentSpeed, filamentDiameter, energyConsumption are NOT
+    reported (no hardware) and never invented.  recordedAt is omitted so
+    the backend stamps ingestion time.
+- Publish cadence: every 2 s (backend budget is 2 msg/s per machine), and
+  only when the last T frame is fresh (< UART_LINK_TIMEOUT_MS old).
+- Status: `{"online":true}` retained on connect; Last Will
+  `{"online":false}` retained.
+- Events: `{"type":"command_ack","commandId":"...","accepted":true|false,
+  "reason":<code>}` (schema is a PROPOSAL - the backend logs events, it
+  does not act on them yet), plus `uart_link_lost` / `uart_link_restored`
+  and `command_rejected` with a reason string.
 
 ## Link-loss policy
 
-If the ESP32 heartbeat is missing longer than LINK_TIMEOUT_S (default 5 s):
-- `OPERATION_MODE_REMOTE_CONTROLLED`: motor stops, machine PAUSED (heater
-  keeps regulating inside the safe window).
-- `OPERATION_MODE_LOCAL_AUTONOMOUS`: keeps running as configured.
+- Heartbeat H frames run at 1 Hz in BOTH directions.  Any valid frame
+  refreshes the peer-alive timestamp.
+- Mega side: if the ESP32 heartbeat is missing longer than LINK_TIMEOUT_S
+  (5 s) while in REMOTE_CONTROLLED mode, the motor is stopped and the
+  machine goes to PAUSED (the heater keeps regulating inside the safe
+  window).  In LOCAL_AUTONOMOUS mode the machine keeps running.  Safety
+  never depends on the link.
+- ESP32 side: no valid frame from the Mega for 6 s -> `uart_link_lost`
+  event, telemetry stops (stale data is never republished), until a new
+  frame arrives -> `uart_link_restored`.
 
-Safety never depends on the link.
+## Watchdog
+
+- Mega: avr/wdt.h, symbolic WDTO_* constant (4 s), fed only after a
+  control step; DISABLED by default (WDT_ENABLE 0) - see
+  docs/BUILD-AND-TEST.md before enabling.
+- ESP32: esp_task_wdt (IDF5 config struct), 10 s timeout, panic on
+  trigger, loopTask subscribed, fed every loop().

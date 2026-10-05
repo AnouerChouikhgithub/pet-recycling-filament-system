@@ -9,11 +9,19 @@
  *   (FAULT is surfaced as a latch plus the FIRMWARE_FAULT event, not as a
  *   backend machine status.)
  *
- * Operation mode:
- *   OPERATION_MODE_LOCAL_AUTONOMOUS (default): heat to target after boot;
- *   the motor runs only inside the temperature window (relative to the
- *   setpoint).  Match v1 close.
- *   OPERATION_MODE_REMOTE_CONTROLLED: stays IDLE until a valid START.
+ * Operation mode (DEFAULT_OPERATION_MODE in config.h, default REMOTE):
+ *   OPERATION_MODE_LOCAL_AUTONOMOUS: heats to target after boot; the motor
+ *     runs only inside the temperature window (relative to the setpoint).
+ *   OPERATION_MODE_REMOTE_CONTROLLED (default): stays IDLE until a valid
+ *     START command arrives from the gateway.  Safe bench default: nothing
+ *     heats or moves until it is explicitly commanded.
+ *
+ * Link-loss policy (fed by linkHeartbeat()/linkPoll(), see M5 fix): if the
+ * ESP32 heartbeat is missing longer than LINK_TIMEOUT_S:
+ *   - REMOTE_CONTROLLED: motor stops, machine goes PAUSED (heater keeps
+ *     regulating inside the safe window).
+ *   - LOCAL_AUTONOMOUS: machine keeps running as configured.
+ * Safety never depends on the link.
  */
 
 #pragma once
@@ -40,13 +48,38 @@ typedef enum {
     SM_COUNT
 } MachineState;
 
+/* Backend command names (exact strings from the MQTT contract). */
+#define CMD_START                 "start"
+#define CMD_PAUSE                 "pause"
+#define CMD_RESUME                "resume"
+#define CMD_STOP                  "stop"
+#define CMD_SET_TARGET_TEMP       "setTargetTemperature"
+#define CMD_SET_MOTOR_SPEED       "setMotorSpeed"
+#define CMD_SET_FAN               "setFan"
+
 void stateMachineSetOperationMode(uint8_t mode);
 uint8_t stateMachineOperationMode(void);
 void stateMachineStep(float temperature, bool heaterRequested,
                       bool motorRequested, uint32_t nowMs);
 float stateMachineTargetC(void);
 uint8_t stateMachineGetState(void);
-bool linkLostActive(void);
+
+/* --- link heartbeat (finding M5 fix: these are actually called now) ------- */
+void linkHeartbeat(void);   // call on every valid H frame from the ESP32
+void linkPoll(uint32_t nowMs); // call every control cycle; triggers policy
+bool linkLostActive(void);  // true while the ESP32 heartbeat is overdue
+
+/* --- remote command application -------------------------------------------
+ * Validate + apply one command.  Returns a NACK_* reason code (0 = OK).
+ * Unsupported commands (setFan) return NACK_UNSUPPORTED; values are
+ * validated against config.h limits; FAULT state refuses energy-adding
+ * commands.  NEVER silently accept an unsupported command. */
+uint8_t stateMachineApplyCommand(const char *type, int32_t value10,
+                                 float temperature, bool safetyOk,
+                                 float *outTargetC, float *outStepsPerSec);
+
+/* Current commanded motor rate (steps/s). */
+float stateMachineMotorSpeed(void);
 
 /* Helper predicates (called from the control path). */
 bool sensorValid(float temperature);

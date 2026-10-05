@@ -1,16 +1,20 @@
 /*
- * secrets.example.h - EXAMPLE ONLY. Never commit real credentials.
+ * secrets.example.h - TEMPLATE ONLY. Never put real credentials here and
+ * never commit secrets.h (it is git-ignored).
  *
- * This file is UNTESTED on hardware.
+ * UNTESTED on hardware.
  *
- * Copy to secrets.h (git-ignored) and fill in:
- *   - the ESP32 Wi-Fi SSID and password
- *   - the Wi-Fi station password
- *   - any MQTT broker username/password
+ * Setup (Windows):
+ *   copy firmware\esp32-gateway\secrets.example.h firmware\esp32-gateway\secrets.h
+ * ...then fill in the values in secrets.h.
  *
- * The GitHub repo keeps this file as a tracked placeholder with NO
- * secrets.  The git-ignored secrets.h is the only file that may hold
- * real values.  Never echo credentials to serial output.
+ * Include order (finding G7 fixed): config.h includes secrets.h when it
+ * exists; otherwise it includes THIS file as a fallback and the sketch
+ * runs in a clearly-logged DEGRADED mode (no Wi-Fi/MQTT).  The example
+ * values can never override real credentials because only ONE of the two
+ * files is ever included.
+ *
+ * Never echo credentials to serial output.
  */
 
 #pragma once
@@ -19,11 +23,11 @@
 #define WIFI_SSID             ""
 #define WIFI_PASSWORD         ""
 
-// MQTT broker (use the local dev broker: 127.0.0.1:1883 plaintext)
+// MQTT broker (dev: local Mosquitto, plaintext 1883, loopback only)
 #define MQTT_BROKER_HOST      "127.0.0.1"
 #define MQTT_BROKER_PORT      1883
 #define MQTT_USERNAME         ""   // device username = Machine.identifier
 #define MQTT_PASSWORD         ""
 
-// Machine identity
+// Machine identity (must equal the MQTT username; e.g. "3awedlou-001")
 #define MACHINE_IDENTIFIER    ""

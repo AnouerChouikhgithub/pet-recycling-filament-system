@@ -7,52 +7,55 @@
  * Status names in UART/telemetry map to the backend MachineStatus values:
  *   idle, heating, extruding, paused, error.
  *
- * Operation mode (compile-time constant):
- *   OPERATION_MODE_LOCAL_AUTONOMOUS (default): heat to target after boot
- *   and the motor runs only inside the temperature window (relative to the
- *   setpoint).  Match v1 close.
- *   OPERATION_MODE_REMOTE_CONTROLLED: stays IDLE until a valid START.
+ * Operation mode (DEFAULT_OPERATION_MODE in config.h):
+ *   OPERATION_MODE_REMOTE_CONTROLLED (default): stays IDLE until a valid
+ *     START; link loss pauses the machine (motor stopped).
+ *   OPERATION_MODE_LOCAL_AUTONOMOUS: heats to target after boot; motor
+ *     only inside the temperature window.  Link loss changes nothing.
  *
- * Link-loss policy: if the ESP32 heartbeat is missing longer than
- * LINK_TIMEOUT_S, default 5 s:
- *   - REMOTE_CONTROLLED: motor stops, machine goes PAUSED (heater keeps
- *                         regulating inside the safe window).
- *   - LOCAL_AUTONOMOUS: machine keeps running as configured.
- * Safety never depends on the link.
+ * Link-loss policy is FED now (finding M5 fix): linkHeartbeat() is called
+ * on every valid H frame, linkPoll() every control cycle.  Safety never
+ * depends on the link.
  */
 
 #include "config.h"
 #include "state_machine.h"
 #include "safety.h"
+#include "stepper.h"
+#include "protocol.h"   /* NACK_* reason codes */
 
 #include <Arduino.h>
-
-static volatile uint32_t heartbeatLostMs = 0UL;
-static volatile uint8_t linkLostCount = 0;
-
-void linkLostStart(void)
-{
-    heartbeatLostMs = millis();
-    linkLostCount = 0;
-}
-
-void linkLostUpdate(void)
-{
-    if (heartbeatLostMs != 0UL) {
-        uint32_t elapsed = millis() - heartbeatLostMs;
-        if (elapsed > LINK_TIMEOUT_S * 1000UL) {
-            linkLostCount++;
-            if (linkLostCount >= 3) {
-                heartbeatLostMs = 0UL;
-            }
-        } else {
-            linkLostCount = 0;
-        }
-    }
-}
+#include <string.h>
+#include <math.h>
 
 static MachineState state = SM_IDLE;
 static uint8_t operationMode = OPERATION_MODE_LOCAL_AUTONOMOUS;
+static float targetC = DEFAULT_TARGET_C;
+static float commandedSpeed = MOTOR_SPEED_DEFAULT_STEPS;
+
+/* --- link loss (heartbeat from the ESP32) --------------------------------- */
+static volatile uint32_t lastHeartbeatMs = 0;
+static volatile bool linkEverSeen = false;
+
+void linkHeartbeat(void)
+{
+    lastHeartbeatMs = millis();
+    linkEverSeen = true;
+}
+
+void linkPoll(uint32_t nowMs)
+{
+    (void)nowMs;
+    /* Nothing to do on a poll in local mode; in remote mode the policy is
+     * evaluated by stateMachineStep() from linkLostActive(). */
+}
+
+bool linkLostActive(void)
+{
+    if (!linkEverSeen) return false;          // never linked: no fault spam
+    uint32_t last = lastHeartbeatMs;
+    return (millis() - last) > (LINK_TIMEOUT_S * 1000UL);
+}
 
 void stateMachineSetOperationMode(uint8_t mode)
 {
@@ -60,32 +63,11 @@ void stateMachineSetOperationMode(uint8_t mode)
         ? OPERATION_MODE_REMOTE_CONTROLLED
         : OPERATION_MODE_LOCAL_AUTONOMOUS;
 }
-uint8_t stateMachineOperationMode(void)
-{
-    return operationMode;
-}
+uint8_t stateMachineOperationMode(void) { return operationMode; }
 
-static inline bool canTransitionFrom(MachineState from, MachineState to)
+static inline bool temperatureWithinWindow(float temperature)
 {
-    if (from == to) return true;
-    switch (from) {
-    case SM_IDLE:
-        return to == SM_HEATING;
-    case SM_HEATING:
-        return to == SM_READY || to == SM_FAULT || to == SM_COOLING;
-    case SM_READY:
-        return to == SM_RUNNING || to == SM_FAULT || to == SM_IDLE;
-    case SM_RUNNING:
-        return to == SM_PAUSED || to == SM_COOLING || to == SM_FAULT;
-    case SM_PAUSED:
-        return to == SM_HEATING || to == SM_READY || to == SM_RUNNING || to == SM_FAULT;
-    case SM_COOLING:
-        return to == SM_IDLE || to == SM_FAULT;
-    case SM_FAULT:
-        return to == SM_IDLE;
-    default:
-        return false;
-    }
+    return temperature >= (targetC - MOTOR_WINDOW_C);
 }
 
 bool sensorValid(float temperature)
@@ -98,105 +80,135 @@ bool safetyHealthy(void)
     return !safetyFaultActive();
 }
 
-/* Relative motor window: temperature >= (setpoint - MOTOR_WINDOW_C). */
-static inline bool temperatureWithinWindow(float temperature)
+/* --- command application --------------------------------------------------- */
+
+uint8_t stateMachineApplyCommand(const char *type, int32_t value10,
+                                 float temperature, bool safetyOk,
+                                 float *outTargetC, float *outStepsPerSec)
 {
-    return temperature >= (stateMachineTargetC() - MOTOR_WINDOW_C);
+    bool remote = (operationMode == OPERATION_MODE_REMOTE_CONTROLLED);
+
+    /* Fan: not firmware-controlled (always-on) - explicit, never silent. */
+    if (strcmp(type, CMD_SET_FAN) == 0) return NACK_UNSUPPORTED;
+
+    if (strcmp(type, CMD_START) == 0) {
+        if (!safetyOk) return NACK_UNHEALTHY;
+        if (state == SM_FAULT) return NACK_INVALID_STATE;
+        if (remote) {
+            /* START = heat to target; motor is engaged later by the
+             * READY->RUNNING transition (inside the temperature window). */
+            state = SM_HEATING;
+        }
+        return NACK_OK;
+    }
+    if (strcmp(type, CMD_PAUSE) == 0) {
+        if (state == SM_RUNNING) {
+            state = SM_PAUSED;          // motor stops, heater keeps regulating
+            return NACK_OK;
+        }
+        return NACK_INVALID_STATE;
+    }
+    if (strcmp(type, CMD_RESUME) == 0) {
+        if (state == SM_PAUSED) {
+            if (!safetyOk) return NACK_UNHEALTHY;
+            state = SM_RUNNING;
+            return NACK_OK;
+        }
+        return NACK_INVALID_STATE;
+    }
+    if (strcmp(type, CMD_STOP) == 0) {
+        if (state == SM_IDLE || state == SM_COOLING) return NACK_INVALID_STATE;
+        state = SM_COOLING;             // heater + motor off via control path
+        return NACK_OK;
+    }
+    if (strcmp(type, CMD_SET_TARGET_TEMP) == 0) {
+        /* value10 is the temperature in 0.1 deg C (integer wire format). */
+        float t = (float)value10 / 10.0f;
+        if (!(t >= TARGET_MIN_C && t <= TARGET_MAX_C)) return NACK_INVALID_VALUE;
+        if (t > OVERTEMP_FAULT_C - 1.0f) return NACK_INVALID_VALUE;
+        targetC = t;
+        if (outTargetC) *outTargetC = t;
+        return NACK_OK;
+    }
+    if (strcmp(type, CMD_SET_MOTOR_SPEED) == 0) {
+        /* value10 carries steps/s * 10 (integer wire format). */
+        float s = (float)value10 / 10.0f;
+        if (s <= 0.0f) return NACK_INVALID_VALUE;
+        if (s < MIN_STEPS_PER_SEC) s = MIN_STEPS_PER_SEC;
+        if (s > MAX_STEPS_PER_SEC) s = MAX_STEPS_PER_SEC;
+        commandedSpeed = s;
+        stepperSetSpeed(s);
+        if (outStepsPerSec) *outStepsPerSec = s;
+        return NACK_OK;
+    }
+    return NACK_UNKNOWN_COMMAND;
 }
+
+/* --- state machine --------------------------------------------------------- */
 
 void stateMachineStep(float temperature, bool heaterRequested,
                       bool motorRequested, uint32_t nowMs)
 {
-    MachineState next = state;
+    (void)motorRequested;
+    (void)nowMs;
+
+    bool remote = (operationMode == OPERATION_MODE_REMOTE_CONTROLLED);
+    bool sensorOk = sensorValid(temperature);
+    bool healthy = safetyHealthy();
+    bool linkLost = remote && linkLostActive();
+
+    if (!healthy && state != SM_FAULT) {
+        state = SM_FAULT;                    // any latched fault enters FAULT
+    }
 
     switch (state) {
     case SM_IDLE:
-        if (operationMode == OPERATION_MODE_LOCAL_AUTONOMOUS) {
-            if (sensorValid(temperature) && safetyHealthy()) next = SM_HEATING;
-        } else {
-            next = SM_IDLE;
-        }
+        if (remote) break;                   // wait for START
+        if (sensorOk && healthy) state = SM_HEATING;
         break;
 
     case SM_HEATING:
-        if (sensorValid(temperature) && safetyHealthy()) {
-            if (temperature >= stateMachineTargetC()) next = SM_READY;
-        } else {
-            next = SM_COOLING;
-        }
+        if (linkLost) { state = SM_PAUSED; break; }
+        if (!sensorOk || !healthy) { state = SM_FAULT; break; }
+        if (temperature >= targetC) state = SM_READY;
         break;
 
     case SM_READY:
-        if (operationMode == OPERATION_MODE_LOCAL_AUTONOMOUS &&
-            temperatureWithinWindow(temperature)) {
-            next = SM_RUNNING;
-        }
+        if (linkLost) { state = SM_PAUSED; break; }
+        if (!sensorOk || !healthy) { state = SM_FAULT; break; }
+        if (remote || temperatureWithinWindow(temperature)) state = SM_RUNNING;
         break;
 
     case SM_RUNNING:
-        if (!motorRequested && !heaterRequested) {
-            next = SM_IDLE;
-        } else if (!sensorValid(temperature) || !safetyHealthy()) {
-            next = SM_FAULT;
-        } else if (temperature <= 0.0f || temperature >= HEATER_HIGH_ALARM_C) {
-            next = SM_COOLING;
-        } else if (temperature >= stateMachineTargetC()) {
-            next = temperatureWithinWindow(temperature) ? SM_RUNNING : SM_READY;
+        if (linkLost) { state = SM_PAUSED; break; }
+        if (!sensorOk || !healthy) { state = SM_FAULT; break; }
+        if (temperature >= HEATER_HIGH_ALARM_C) { state = SM_COOLING; break; }
+        if (!heaterRequested && !temperatureWithinWindow(temperature)) {
+            state = SM_READY;
         }
         break;
 
     case SM_PAUSED:
-        if (operationMode == OPERATION_MODE_LOCAL_AUTONOMOUS) {
-            next = SM_COOLING;
-        } else {
-            next = SM_PAUSED;
-        }
+        if (!sensorOk || !healthy) { state = SM_FAULT; break; }
+        /* Remote stays paused until RESUME/START; local recovers to HEATING. */
+        if (!remote && sensorOk && healthy) state = SM_HEATING;
         break;
 
     case SM_COOLING:
-        if (temperature <= 0.0f) {
-            next = SM_IDLE;
-        } else if (!sensorValid(temperature) || !safetyHealthy()) {
-            next = SM_FAULT;
-        }
+        if (!sensorOk || !healthy) { state = SM_FAULT; break; }
+        if (temperature <= TEMP_MIN_VALID + 10.0f) state = SM_IDLE;
         break;
 
     case SM_FAULT:
-        if (safetyHealthy() && temperature < OVERTEMP_FAULT_C) {
-            next = SM_IDLE;
-        }
+        if (healthy && temperature < OVERTEMP_FAULT_C) state = SM_COOLING;
         break;
 
     default:
-        next = SM_IDLE;
+        state = SM_IDLE;
         break;
     }
-    state = next;
 }
 
-float stateMachineTargetC(void)
-{
-    return DEFAULT_TARGET_C;
-}
-
-uint8_t stateMachineGetState(void)
-{
-    return (uint8_t)state;
-}
-
-void linkLostOn(void)
-{
-    heartbeatLostMs = millis();
-    linkLostCount = 0;
-}
-
-void linkLostOff(void)
-{
-    heartbeatLostMs = 0UL;
-}
-
-bool linkLostActive(void)
-{
-    if (heartbeatLostMs == 0UL) return false;
-    return (millis() - heartbeatLostMs) >= (LINK_TIMEOUT_S * 1000UL);
-}
+float stateMachineTargetC(void) { return targetC; }
+uint8_t stateMachineGetState(void) { return (uint8_t)state; }
+float stateMachineMotorSpeed(void) { return commandedSpeed; }

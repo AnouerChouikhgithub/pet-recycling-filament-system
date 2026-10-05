@@ -3,110 +3,230 @@
  * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. NOT HARDWARE-VERIFIED in
  * this session: UNTESTED on hardware.
  *
- * Serial1 (Mega) <-> UART2 (ESP32, GPIO16 RX / GPIO17 TX), 115200 8N1.
+ * Serial1 (Mega, TX1 pin 18 / RX1 pin 19) <-> UART1 (ESP32 GPIO26/25),
+ * 115200 8N1, no flow control.
  *
- * Frame:  $3W,<ver>,<type>,<seq>,<payload...>*<CRC16-hex>\n
- *   - CRCs over the bytes between '$' and '*'.
- *   - Sequence numbers on the Mega->ESP32 direction (T and H frames).
+ * Frame:  $3W,<ver>,<type>,<seq>,<payload...>*<CRC16-hex>\r\n
+ *   - CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xor-out 0) over the
+ *     bytes between '$' and '*'.
+ *   - Sequencum numbers are per direction: the Mega counts only the
+ *     frames it sends.
  *
- * Design:
- *   - line-delimited ASCII, no dynamic memory
- *   - bounded lengths, no blocking in the receive path
- *   - ring buffer for Serial1 reads; resync on newline
- *   - bad-CRC frames are dropped and re-synced
- *   - integers only on the Mega (no float parsing)
+ * Receive path (FINDING M1 FIXED):
+ *   The old custom ISR(SERIAL1_RX_INTERRUPT) declared a function that no
+ *   interrupt vector references (avr-libc's ISR() only decorates a named
+ *   function; SERIAL1_RX_INTERRUPT is not an AVR vector), so the handler
+ *   never ran.  This build instead uses the STANDARD Arduino Serial1
+ *   receive mechanism (the core's USART1 RX ISR feeds the HardwareSerial
+ *   ring) and polls Serial1 from the main loop with a non-blocking
+ *   state machine:
+ *
+ *     IDLE  -> wait for '$'
+ *     BODY  -> collect until '*' (drop oversize frames with an error)
+ *     CRC   -> collect exactly 4 hex digits, then expect \r\n or \n
+ *   Any framing error resynchronises on the next newline.  No blocking,
+ *   no dynamic memory, no Serial output from the receive path.
  */
 
 #include "config.h"
 #include "protocol.h"
 
 #include <Arduino.h>
+#include <ctype.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 
-#define RX_RING_SIZE  128
-static uint8_t rxRing[RX_RING_SIZE];
-static volatile uint8_t rxHead = 0;
-static volatile uint8_t rxTail = 0;
+/* --- receive state machine ------------------------------------------------ */
 
-static inline bool rxSpace(void)
-{
-    return (RX_RING_SIZE - 1) != ((rxHead - rxTail) & (RX_RING_SIZE - 1));
-}
-static inline bool rxFull(void)
-{
-    return (RX_RING_SIZE - 1) == ((rxHead - rxTail) & (RX_RING_SIZE - 1));
-}
-static inline bool rxEmpty(void) { return rxHead == rxTail; }
-static inline uint8_t rxGet(void)
-{
-    uint8_t v = rxRing[rxTail];
-    rxTail = (rxTail + 1) & (RX_RING_SIZE - 1);
-    return v;
-}
-static inline void rxPut(uint8_t c)
-{
-    rxRing[rxHead] = c;
-    rxHead = (rxHead + 1) & (RX_RING_SIZE - 1);
-}
+enum RxState : uint8_t { RX_IDLE = 0, RX_BODY, RX_CRC, RX_EOL };
 
-ISR(SERIAL1_RX_INTERRUPT)
+static RxState  rxState = RX_IDLE;
+static char     rxFrame[MAX_FRAME_BYTES];
+static uint8_t  rxLen = 0;
+static char     rxCrcBuf[5];   /* 4 hex digits + NUL */
+static uint8_t  rxCrcDigits = 0;
+
+/* Counters surfaced by protocolCounters() (also part of bench tests). */
+static uint16_t rxFrameCount = 0;
+static uint16_t rxBadCrcCount = 0;
+static uint16_t rxFramingErrorCount = 0;
+static uint16_t rxOversizeCount = 0;
+
+void protocolCounters(uint16_t *frames, uint16_t *badCrc,
+                      uint16_t *framing, uint16_t *oversize)
 {
-    while (Serial1.available()) {
-        uint8_t c = Serial1.read();
-        if (rxFull()) {
-            if (c == '\n' || c == '\r') {
-                rxTail = rxHead;
-            }
-            continue;
-        }
-        rxPut(c);
-    }
+    if (frames)   *frames   = rxFrameCount;
+    if (badCrc)   *badCrc   = rxBadCrcCount;
+    if (framing)  *framing  = rxFramingErrorCount;
+    if (oversize) *oversize = rxOversizeCount;
 }
 
-int protocolReadLine(char *buf, int maxLen)
+static void rxReset(void)
 {
-    if (maxLen <= 0) return -1;
-
-    uint8_t tmp[RX_RING_SIZE];
-    uint8_t count = 0;
-    while (!rxEmpty() && count < RX_RING_SIZE) {
-        tmp[count++] = rxGet();
-    }
-    if (count == 0) return 0;
-
-    int avail = count;
-    for (int i = 0; i < avail; ++i) {
-        if (tmp[i] == '\n' || tmp[i] == '\r') {
-            memmove(tmp, tmp + i + 1, avail - i - 1);
-            count = avail - i - 1;
-            break;
-        }
-    }
-    int n = count < maxLen - 1 ? count : maxLen - 1;
-    memcpy(buf, tmp, n);
-    buf[n] = 0;
-    return n;
+    rxState = RX_IDLE;
+    rxLen = 0;
+    rxCrcDigits = 0;
 }
 
+static int rxHexDigit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+/* CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xor-out 0.
+ * Vectors (verified against firmware/tests/crc16-check.ps1 and the
+ * published check values): "" -> 0xFFFF, "A" -> 0xB915,
+ * "123456789" -> 0x29B1. */
 static uint16_t crc16Update(uint16_t crc, uint8_t data)
 {
     crc ^= (uint16_t)data << 8;
     for (uint8_t i = 0; i < 8; ++i) {
-        if (crc & 0x8000U) {
-            crc = (crc << 1) ^ 0x1021U;
-        } else {
-            crc = (crc << 1);
-        }
+        if (crc & 0x8000U) crc = (uint16_t)(crc << 1) ^ 0x1021U;
+        else               crc = (uint16_t)(crc << 1);
     }
     return crc;
 }
 
-static uint16_t crc16(const uint8_t *data, size_t len)
+uint16_t protocolCrc16(const uint8_t *data, size_t len)
 {
     uint16_t c = CRC16_INIT;
-    for (size_t i = 0; i < len; ++i) {
-        c = crc16Update(c, data[i]);
-    }
+    for (size_t i = 0; i < len; ++i) c = crc16Update(c, data[i]);
     return c ^ CRC16_XOR_OUT;
+}
+
+/* Poll Serial1 for one complete frame.  Non-blocking state machine. */
+int protocolPoll(char *frame, int maxLen, char *typeChar)
+{
+    if (!frame || maxLen < MAX_FRAME_BYTES || !typeChar) return 0;
+
+    while (Serial1.available() > 0) {
+        int ci = Serial1.read();
+        if (ci < 0) break;
+        char c = (char)ci;
+
+        switch (rxState) {
+        case RX_IDLE:
+            if (c == '$') {
+                rxLen = 0;
+                rxCrcDigits = 0;
+                rxState = RX_BODY;
+            }
+            /* anything else is garbage between frames: ignored */
+            break;
+
+        case RX_BODY:
+            if (c == '\n' || c == '\r') {
+                /* unterminated frame: drop and resync */
+                rxFramingErrorCount++;
+                rxReset();
+            } else if (c == '*') {
+                rxFrame[rxLen] = '\0';
+                rxState = RX_CRC;
+            } else if (rxLen >= (uint8_t)(maxLen - 8)) {
+                /* no room left for "*CRC\r\n": oversize, drop + resync */
+                rxOversizeCount++;
+                rxReset();
+            } else {
+                rxFrame[rxLen++] = c;
+            }
+            break;
+
+        case RX_CRC:
+            if (rxHexDigit(c) >= 0 && rxCrcDigits < 4) {
+                rxCrcBuf[rxCrcDigits++] = c;
+                if (rxCrcDigits == 4) rxState = RX_EOL;
+            } else {
+                rxFramingErrorCount++;
+                rxReset();
+            }
+            break;
+
+        case RX_EOL:
+            if (c == '\n' || c == '\r') {
+                /* complete: verify CRC over the body between '$' and '*' */
+                uint16_t calc = protocolCrc16((const uint8_t *)rxFrame, rxLen);
+                uint16_t recv = 0;
+                for (uint8_t i = 0; i < 4; ++i) {
+                    recv = (uint16_t)(recv << 4) | (uint16_t)rxHexDigit(rxCrcBuf[i]);
+                }
+                if (recv == calc) {
+                    memcpy(frame, rxFrame, (size_t)rxLen + 1);
+                    *typeChar = (rxLen >= 5) ? rxFrame[4] : '\0';
+                    rxFrameCount++;
+                    rxReset();
+                    return 1;
+                }
+                rxBadCrcCount++;
+                rxReset();
+                return -1;
+            }
+            rxFramingErrorCount++;
+            rxReset();
+            break;
+        }
+    }
+    return 0;
+}
+
+/* Parse the field part of a C frame:
+ *   C,<seq>,<commandId>,<type>,<value10>,<expiresAt>
+ * fields points at the character AFTER the type char (rxFrame[5..]). */
+int protocolParseCommand(const char *fields, char *commandId, int commandIdMax,
+                         char *type, int typeMax,
+                         int32_t *value10, uint32_t *expiresAt)
+{
+    if (!fields || !commandId || commandIdMax <= 0 || !type || typeMax <= 0 ||
+        !value10 || !expiresAt) {
+        return -1;
+    }
+    /* skip "C,<seq>," */
+    if (fields[0] != 'C' || fields[1] != ',') return -1;
+    const char *p = strchr(fields + 2, ',');
+    if (!p) return -1;
+    p++; /* first char of commandId */
+
+    const char *q = strchr(p, ',');
+    if (!q) return -1;
+    size_t idLen = (size_t)(q - p);
+    if (idLen == 0 || idLen >= (size_t)commandIdMax) return -1;
+    memcpy(commandId, p, idLen);
+    commandId[idLen] = '\0';
+
+    p = q + 1;
+    q = strchr(p, ',');
+    if (!q) return -1;
+    size_t typeLen = (size_t)(q - p);
+    if (typeLen == 0 || typeLen >= (size_t)typeMax) return -1;
+    memcpy(type, p, typeLen);
+    type[typeLen] = '\0';
+
+    p = q + 1;
+    char *end = NULL;
+    long v = strtol(p, &end, 10);
+    if (end == p || *end != ',') return -1;
+    *value10 = (int32_t)v;
+
+    p = end + 1;
+    char *end2 = NULL;
+    unsigned long e = strtoul(p, &end2, 10);
+    if (end2 == p || (*end2 != '\0' && *end2 != ',')) return -1;
+    *expiresAt = (uint32_t)e;
+    return 0;
+}
+
+/* --- builders ------------------------------------------------------------- */
+
+static int frameAppendCrc(char *buf, int maxLen, int n)
+{
+    if (n < 0 || n >= maxLen - 7) return -1; /* need "*XXXX\r\n" + NUL room */
+    uint16_t crc = protocolCrc16((const uint8_t *)buf, (size_t)n);
+    int m = snprintf(buf + n, (size_t)(maxLen - n), "*%04X\r\n", crc);
+    if (m < 0 || (n + m) >= maxLen) return -1;
+    return n + m;
 }
 
 int protocolBuildTelemetry(char *buf, int maxLen, uint8_t seq,
@@ -115,32 +235,31 @@ int protocolBuildTelemetry(char *buf, int maxLen, uint8_t seq,
                            uint8_t activeFault, uint8_t flags,
                            uint32_t uptimeMs)
 {
-    char tmp[64];
-    int n = snprintf(tmp, sizeof(tmp),
-                     "$3W,%d,T,%u,%d,%d,%d,%d,%.0f,%u,%u,%u\n",
-                     PROTOCOL_VERSION, seq, (int)temp10, (int)setpoint,
-                     (int)duty, (int)state, (int)stepsPerSec,
-                     (unsigned)activeFault, (unsigned)flags, (unsigned)uptimeMs);
-    if (n < 0 || n >= maxLen) return -1;
-    const uint8_t *frame = (const uint8_t *)tmp;
-    size_t flen = strlen((const char *)frame);
-
-    uint16_t crc = crc16(frame, flen);
-    n += snprintf(buf + n, maxLen - n, "*%04X\n", crc);
-    if (n < 0 || n >= maxLen) return -1;
-    return n;
+    if (!buf || maxLen < MAX_FRAME_BYTES) return -1;
+    int n = snprintf(buf, (size_t)maxLen,
+                     "$3W,%d,T,%u,%ld,%ld,%ld,%ld,%ld,%u,%u,%lu",
+                     PROTOCOL_VERSION, (unsigned)seq,
+                     (long)temp10, (long)setpoint, (long)duty, (long)state,
+                     (long)(int32_t)(stepsPerSec + 0.5f),
+                     (unsigned)activeFault, (unsigned)flags,
+                     (unsigned long)uptimeMs);
+    return frameAppendCrc(buf, maxLen, n);
 }
 
 int protocolBuildHeartbeat(char *buf, int maxLen, uint8_t seq)
 {
-    char tmp[32];
-    int n = snprintf(tmp, sizeof(tmp), "$3W,%d,H,%u\n", PROTOCOL_VERSION, seq);
-    if (n < 0 || n >= maxLen) return -1;
-    const uint8_t *frame = (const uint8_t *)tmp;
-    size_t flen = strlen((const char *)frame);
+    if (!buf || maxLen < MAX_FRAME_BYTES) return -1;
+    int n = snprintf(buf, (size_t)maxLen, "$3W,%d,H,%u",
+                     PROTOCOL_VERSION, (unsigned)seq);
+    return frameAppendCrc(buf, maxLen, n);
+}
 
-    uint16_t crc = crc16(frame, flen);
-    n += snprintf(buf + n, maxLen - n, "*%04X\n", crc);
-    if (n < 0 || n >= maxLen) return -1;
-    return n;
+int protocolBuildAck(char *buf, int maxLen, uint8_t seq,
+                     const char *commandId, uint8_t accepted, uint8_t reason)
+{
+    if (!buf || maxLen < MAX_FRAME_BYTES || !commandId) return -1;
+    int n = snprintf(buf, (size_t)maxLen, "$3W,%d,A,%u,%s,%u,%u",
+                     PROTOCOL_VERSION, (unsigned)seq, commandId,
+                     (unsigned)accepted, (unsigned)reason);
+    return frameAppendCrc(buf, maxLen, n);
 }

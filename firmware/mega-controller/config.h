@@ -76,16 +76,33 @@
 
 // --- Timing ---------------------------------------------------------------
 #define CTRL_LOOP_MS        200UL   // control loop period, 100..1000 recommended
-#define WDT_TIMEOUT_S        8UL    // WDT feed interval, <= CTRL_LOOP_MS*4
-#define UPTIME_ROLL_MS    10000UL   // uptime counter rollover
 #define DEBUG_RATE_MS       500UL   // min ms between two debug prints (non-blocking)
 
+// --- Watchdog -------------------------------------------------------------
+// WDT_ENABLE defaults to 0: some Mega 2560 boards with an old bootloader
+// hang in a reset loop when the WDT is on.  See docs/BUILD-AND-TEST.md
+// before enabling.  WDT_TIMEOUT_S is mapped onto the symbolic WDTO_*
+// constants in watchdog.cpp (never a bare number into wdt_enable()).
+#define WDT_ENABLE           0     // 1 to enable avr/wdt.h
+#define WDT_TIMEOUT_S        4     // 1, 2, 4 or 8 only (watchdog.cpp maps it)
+
 // --- Protocol -------------------------------------------------------------
+// One canonical protocol block.  The ESP32 gateway must mirror these values
+// (firmware/esp32-gateway/config.h) and firmware/docs/uart-protocol.md.
 #define PROTOCOL_VERSION    1
-#define MAX_FRAME_BYTES     96
+#define MAX_FRAME_BYTES     96     // complete frame incl. "$3W,..*CRC\r\n"
 #define MAX_SEQ             4095
 #define SERIAL_DEBUG_CHUNK  64
-#define RX_RING_SIZE        128
+#define RX_LINE_MAX         96     // longest accepted incoming line
+
+// CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xor-out 0.
+// Vectors (verified with firmware/tests/crc16-check.ps1 against the
+// published check values): "" -> 0xFFFF, "A" -> 0xB915,
+// "12345678" -> 0xA12B, "123456789" -> 0x29B1 (canonical check value).
+#define CRC16_INIT        0xFFFF
+#define CRC16_XOR_OUT     0x0000
+// NOTE: the old custom Serial1 RX ring buffer was removed with the
+// SERIAL1_RX_INTERRUPT bug (protocol.cpp is poll-based now).
 
 // --- ADC / sensor ---------------------------------------------------------
 #define THERMISTOR_OVERSAMPLE 16   // samples averaged per temperature read
@@ -93,19 +110,16 @@
 #define ADC_MIN_VALID          0  // average ADC valid range
 #define ADC_MAX_VALID        1023
 // Sensor plausibility window for the COMPUTED temperature (deg C).
-// Outside this window the reading is not trusted: the sensor fault is
-// latched (safety.cpp) and the heater is forced to 0.  The floor is below
-// any plausible ambient, so a shorted or open divider (which converts to
-// about -273 C) is always rejected.  The ceiling sits well above
-// OVERTEMP_FAULT_C (260 C) so a real over-temperature is reported as
-// OVERTEMP_FAULT, not as an implausible-sensor fault.
 #define TEMP_MIN_VALID    -10.0f   // deg C, sensor plausibility floor
 #define TEMP_MAX_VALID    400.0f   // deg C, sensor plausibility ceiling
 
 // --- PID ------------------------------------------------------------------
 #define DEFAULT_TARGET_C    245.0f   // PET extrusion target
+#define TARGET_MIN_C         20.0f   // lowest settable setpoint (deg C)
+#define TARGET_MAX_C        260.0f   // highest settable setpoint (deg C);
 #define SOFT_MARGIN_C        2.0f    // soft over-temp margin (deg C)
 #define OVERTEMP_FAULT_C    260.0f   // latched hard over-temperature (deg C)
+                                    // NOTE: TARGET_MAX_C must stay <= OVERTEMP_FAULT_C (checked by command validation)
 #define RUNAWAY_MARGIN_C     5.0f    // thermal runaway alarm threshold (deg C)
 #define HEATER_NO_RISE_HOLD_C  50.0f // safe temp below which no-rise latches clear
 #define HEATER_HIGH_ALARM_C  300.0f  // alarm threshold (deg C)
@@ -116,24 +130,50 @@
 #define RUNAWAY_SEC         10UL     // thermal runaway: duration (s)
 
 // --- Stepper --------------------------------------------------------------
-#define MAX_STEPS_PER_SEC   2500.0f  // default speed cap (steps / s)
+#define MAX_STEPS_PER_SEC   2500.0f  // absolute speed cap (steps / s)
+#define MIN_STEPS_PER_SEC      5.0f  // smallest commanded rate (steps / s);
+                                    // below this the timer clock is stopped
 #define STEP_ACCEL_RATE     0.0f     // steps/s^2 added per control loop
+#define TIMER_PRESCALER     256UL    // stepper timer prescaler (CS bits /256)
+// Smallest legal compare value: derived from F_CPU, prescaler and the max
+// step rate.  The ISR toggles STEP on every compare match, so one full step
+// pulse takes TWO compare periods: steps/s = F_CPU/(prescaler*OCR*2).
+// At OCR = OCR_MIN_TICKS the rate is exactly MAX_STEPS_PER_SEC, so the
+// hardware can never exceed the documented cap.  Integer math only.
+#define OCR_MIN_TICKS  ((uint16_t)((F_CPU / TIMER_PRESCALER) / (2UL * (uint32_t)MAX_STEPS_PER_SEC)))   // = 12 @16 MHz
+// Longest half-pulse (slowest rate): OCR_MAX_TICKS caps OCR so the slowest
+// commandable rate is MIN_STEPS_PER_SEC.
+#define OCR_MAX_TICKS  ((uint16_t)((F_CPU / TIMER_PRESCALER) / (2UL * (uint32_t)MIN_STEPS_PER_SEC)))  // = 6250 @16 MHz
+// NOTE: keep MIN_STEPS_PER_SEC >= 1 so OCR_MAX_TICKS stays <= 65535.
+// (The old #if guard cannot expand casts; documented check instead.)
+#define MOTOR_SPEED_DEFAULT_STEPS 500.0f  // start/START default rate (steps/s),
+                                          // conservative until setMotorSpeed
 
 // --- Heater ---------------------------------------------------------------
 #define MAX_HEATER_DUTY      255   // 0..255, a duty cap, NOT a temperature limit
 #define HEATER_OFF_POWER      0
-
-// --- Watchdog -------------------------------------------------------------
-#define WDT_ENABLE           0     // 1 to enable avr/wdt.h; boards with old
 
 // --- Simulation -----------------------------------------------------------
 #define SIM_SENSOR           0     // 1: replace thermistor with a simulated curve
 #define BENCH_PRINT_ADC      0     // 1: print raw ADC + computed temperature @ 2 Hz
 #define TUNING_LOG           0     // 1: print compact CSV at 1 Hz
 
-// --- LINK (Mega <-> ESP32 heartbeat) --------------------------------------
-#define LINK_TIMEOUT_S       5    // heartbeat missing before motor stops
+// --- Bench TEST mode ------------------------------------------------------
+// TEST_MODE=1 disables the heater drive and the motor entirely and enables
+// PING/UART_TEST/CRC_TEST/TELEMETRY_TEST/COMMAND_TEST keyword replies on
+// Serial (USB) and Serial1.  Use it for communication-only bench tests.
+#define TEST_MODE            0
 
-// --- CRC16/CCITT-FALSE vectors (protocol.cpp / host tests must match) -------
-#define CRC16_INIT  0x0000
-#define CRC16_XOR_OUT 0x0000
+// --- Operation mode -------------------------------------------------------
+// Default REMOTE_CONTROLLED: at boot the machine stays IDLE (heater OFF,
+// motor stopped) until a valid START command arrives from the gateway.
+// This is the safe bench default; LOCAL_AUTONOMOUS (heat after boot) is
+// still available by changing this define.  The safety layer is identical
+// in both modes and never depends on the link.
+#define DEFAULT_OPERATION_MODE  OPERATION_MODE_REMOTE_CONTROLLED
+
+// --- LINK (Mega <-> ESP32 heartbeat) --------------------------------------
+#define LINK_TIMEOUT_S       5    // heartbeat missing before motor stops (remote mode)
+
+// --- Heater control-path guard --------------------------------------------
+#define HEATER_MIN_DUTY_FLOOR 0.0f // heater duty lower bound (0 = OFF)

@@ -11,6 +11,8 @@
  *   - COLD_EXTRUSION      (soft)            motor allowed only when temperature >= (setpoint - MOTOR_WINDOW_C).
  *   - WATCHDOG            (soft)            watchdog timeout. Clear: re-arm the WDT.
  *
+ * NOTE: PID gains remain UNTESTED/UNTUNED (see docs/tuning-guide.md).
+ *
  * Startup rule: at boot the heater is OFF, motor stopped, state IDLE.
  */
 
@@ -66,7 +68,10 @@ static bool faultClear(FaultCode code, float temperature, float setpoint)
         if (temperature >= HEATER_NO_RISE_HOLD_C) return false;
         break;
     case FAULT_THERMAL_RUNAWAY:
-        if (temperature >= RUNAWAY_MARGIN_C) return false;
+        /* Runaway clears only when the temperature has fallen to a safe
+         * level: below the over-temp latch (i.e. cooled well below the
+         * 260 C hard limit), not merely below the 5 C alarm margin. */
+        if (temperature >= OVERTEMP_FAULT_C - 5.0f) return false;
         break;
     case FAULT_COLD_EXTRUSION:
         if (temperature < (setpoint - MOTOR_WINDOW_C)) return false;
@@ -148,7 +153,6 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
 {
     static float firstSample = 255.0f;
     static uint32_t rateCheckStart = 0UL;
-    static bool rising = false;
     static uint32_t stuckOnStart = 0UL;
 
     bool sensorFault = false;
@@ -159,10 +163,11 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
 
     if (!sensorFault && firstSample != 255.0f) {
         if (nowMs - rateCheckStart >= 1000UL) {
+            /* |T - previous_1s_sample| > 20 C/s is not physically plausible
+             * on a 50 W-class heater: latch the sensor fault. */
             if (fabsf(temperature - firstSample) > 20.0f) sensorFault = true;
             rateCheckStart = nowMs;
             firstSample = temperature;
-            if (rising != (temperature > firstSample)) rising = (temperature > firstSample);
         }
     } else {
         firstSample = temperature;

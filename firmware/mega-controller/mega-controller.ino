@@ -8,19 +8,30 @@
  *   thermistor.cpp temperature sensing (ADC fault, rail check)
  *   pid.cpp        heater PID (non-blocking, fixed-rate dt)
  *   heater.cpp     BTS7960 drive (heaterOff -> EN LOW, PWM 0)
- *   stepper.cpp    stepper pulses via Timer3/5 ISR
+ *   stepper.cpp    stepper pulses via Timer3/5 ISR (OCR derived from F_CPU)
  *   safety.cpp     independent safety layer (sensor fault, over-temp,
  *                  no-rise, runaway, cold-extrusion, watchdog, boot state)
- *   state_machine.cpp machine states (IDLE/HEATING/READY/RUNNING/PAUSED/COOLING/FAULT)
- *   protocol.cpp   UART framing (Serial1 <-> ESP32 UART2)
- *   telemetry.cpp  JSON contract encoding
- *   watchdog.cpp   hardware watchdog
+ *   state_machine.cpp machine states + remote command application
+ *   protocol.cpp   UART framing + frame RX state machine + CRC
+ *   telemetry.cpp  JSON contract encoding (host reference; not called)
+ *   watchdog.cpp   hardware watchdog (symbolic WDTO_*)
  *
  * Startup rule (never start the heater or motor inside setup()): at boot
- * the heater is OFF, the motor is stopped, state is IDLE.
+ * the heater is OFF, the motor is stopped, state is IDLE.  The default
+ * operation mode is REMOTE_CONTROLLED: the machine stays IDLE until a
+ * valid START command arrives over the link.
  *
- * Serial1 (RX1 pin 19 / TX1 pin 18) is wired to the ESP32 UART2
- * (GPIO16 RX / GPIO17 TX).  115200 8N1.
+ * Serial1 (RX1 pin 19 / TX1 pin 18) is wired to the ESP32 UART1
+ * (GPIO26 RX / GPIO25 TX).  115200 8N1.  Receive path: the standard
+ * Arduino Serial1 RX ISR + FIFO, polled from loop() by protocolPoll()
+ * (the old custom ISR(SERIAL1_RX_INTERRUPT) declared a function no vector
+ * referenced, so no frame ever arrived - finding M1, fixed).
+ *
+ * Command path: ESP32 C frame -> protocolPoll -> CRC check ->
+ * protocolParseCommand -> stateMachineApplyCommand (validation + NACK) ->
+ * protocolBuildAck -> Serial1 (A frame).  Unsupported commands return
+ * NACK_UNSUPPORTED; unknown names NACK_UNKNOWN_COMMAND; out-of-range
+ * values NACK_INVALID_VALUE.  Nothing is silently accepted.
  *
  * Control-path rules:
  *   - fixed-rate loop with correct elapsed-time dt (no division by zero)
@@ -29,15 +40,12 @@
  *     rate-limited and dropped instead of blocking)
  *   - the safety layer is the single source of truth and is checked
  *     every cycle from the control path
- *
- * Link-loss note: state_machine.h exposes linkLostActive(), but nothing
- * feeds it yet (there is no incoming-frame parser in this build), so the
- * remote link-loss motor stop is inert.  Safety never depends on the link.
  */
 
 #include <Arduino.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "config.h"
 #include "thermistor.h"
@@ -50,9 +58,8 @@
 #include "telemetry.h"
 #include "watchdog.h"
 
-/* Operation mode (default: heats to target after boot, motor only inside
- * the temperature window). */
-static uint8_t operationMode = OPERATION_MODE_LOCAL_AUTONOMOUS;
+/* Operation mode from config.h (default: REMOTE_CONTROLLED, safe bench). */
+static uint8_t operationMode = DEFAULT_OPERATION_MODE;
 
 /* Control task state (file scope so every helper shares one coherent set). */
 static Pid pid;
@@ -102,12 +109,32 @@ static void debugPrint(const char *format, ...)
 /* Heater control: always compute and write a duty (never frozen in the
  * deadband) and force 0 whenever the sensor is not trusted or a heater
  * fault is latched.  Returns the duty actually applied (0..MAX_HEATER_DUTY).
- * The .ino never calls faultSet directly: latching happens in safety.cpp
- * (checkOvertemp/checkRunaway/checkNoRise/safetySensorFaultCheck). */
-static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk)
+ * The .ino never calls faultSet directly: latching happens in safety.cpp. */
+static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk,
+                           bool heatEnabled)
 {
-    /* pidCompute() itself returns 0.0 for an implausible temperature
-     * (it never fakes a reading; see pid.cpp). */
+#if TEST_MODE
+    /* TEST_MODE: the heater drive is HARD-disabled.  The EN pins are
+     * driven LOW every control cycle, so no command (real or canned)
+     * can energize the heater while in this mode. */
+    (void)p; (void)temp; (void)nowMs; (void)sensorOk; (void)heatEnabled;
+    heaterOff();
+    return 0.0f;
+#else
+    /* Boot rule + STOP semantics: the heater only regulates in HEATING,
+     * READY, RUNNING and PAUSED (link-loss pause keeps regulation); in
+     * IDLE and COOLING it is OFF.  While off, the integrator is zeroed
+     * and the timestamp refreshed so re-enabling starts clean (no dt
+     * spike, no wound-up burst). */
+    if (!heatEnabled) {
+        p->integral = 0.0f;
+        p->lastTimeMs = nowMs;
+        heaterOff();
+        return 0.0f;
+    }
+
+    /* pidCompute() returns 0.0 for an implausible temperature (it never
+     * fakes a reading; see pid.cpp). */
     float duty = pidCompute(p, temp, nowMs);
 
     /* Soft over-temperature kill: heater 0 above setpoint + SOFT_MARGIN,
@@ -117,7 +144,7 @@ static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk)
     if (!requested) duty = 0.0f;
 
     /* Hard rules: a bad sensor, a latched SENSOR/OVERTEMP fault, or
-     * reaching OVERTEMP_FAULT_C forces the heater off (docs/safety-analysis.md). */
+     * reaching OVERTEMP_FAULT_C forces the heater off. */
     FaultCode fc = safetyFaultCode();
     if (!sensorOk || fc == FAULT_SENSOR || fc == FAULT_OVERTEMP ||
         temp >= OVERTEMP_FAULT_C) {
@@ -131,20 +158,30 @@ static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk)
         duty = 0.0f;
     }
     return duty;
+#endif /* TEST_MODE */
 }
 
 /* Motor control: cold-extrusion interlock only (fans are always-on, not
- * firmware-controlled).  Stops the motor unless the state is SM_RUNNING,
- * safety is OK and the temperature is inside the window. */
+ * firmware-controlled).  Stops the motor unless the state is SM_RUNNING
+ * or SM_READY (motor engages at the window edge in both), safety is OK
+ * and the temperature is inside the window.  TEST_MODE: never runs. */
 static void controlMotor(uint8_t state, float temp, bool safetyOk, float setpoint)
 {
-    if (!safetyOk || temp < (setpoint - MOTOR_WINDOW_C) || state != SM_RUNNING) {
+#if TEST_MODE
+    (void)state; (void)temp; (void)safetyOk; (void)setpoint;
+    stepperStop();
+    return;
+#else
+    bool inWindow = temp >= (setpoint - MOTOR_WINDOW_C);
+    if (!safetyOk || !inWindow ||
+        (state != SM_RUNNING && state != SM_READY)) {
         stepperStop();
         return;
     }
     stepperSetMicrostepping(2);
-    stepperSetMaxSpeed(MAX_STEPS_PER_SEC);
+    stepperSetSpeed(stateMachineMotorSpeed());
     stepperStart();
+#endif
 }
 
 /* One control task pass.  The safety layer is checked every cycle and is
@@ -177,13 +214,19 @@ static void stepControl(uint32_t nowMs)
     static uint8_t noRiseCounter = 0;
     checkNoRise(temperature, previousTemperature, heaterRequested, &noRiseCounter);
 
-    /* 8) Heater control: always update the duty. */
-    heaterDutyLast = controlHeater(&pid, temperature, nowMs, sensorOk);
+    /* 8) Heater control: always update the duty.  The heater regulates
+     * only in HEATING/READY/RUNNING/PAUSED; IDLE and COOLING keep it OFF
+     * (boot rule: nothing heats or moves by itself in REMOTE mode). */
+    uint8_t smState = stateMachineGetState();
+    bool heatEnabled = (smState == SM_HEATING || smState == SM_READY ||
+                        smState == SM_RUNNING || smState == SM_PAUSED);
+    heaterDutyLast = controlHeater(&pid, temperature, nowMs, sensorOk,
+                                   heatEnabled);
 
     /* 9) Motor control (cold-extrusion interlock). */
-    controlMotor(stateMachineGetState(), temperature, safetyOk, setpoint);
+    controlMotor(smState, temperature, safetyOk, setpoint);
 
-    /* 10) State machine step. */
+    /* 10) State machine step (also applies the remote link-loss policy). */
     stateMachineStep(temperature, heaterRequested,
                      temperature >= (setpoint - MOTOR_WINDOW_C), nowMs);
 
@@ -191,8 +234,8 @@ static void stepControl(uint32_t nowMs)
     previousTemperature = temperature;
 }
 
-/* T frame at 1 Hz (docs/uart-protocol.md).  Never blocks: if the UART TX
- * buffer has no room the frame is dropped (the next one repeats in 1 s). */
+/* T frame at 1 Hz.  Never blocks: if the UART TX buffer has no room the
+ * frame is dropped (the next one repeats in 1 s). */
 static void sendTFrame(uint32_t nowMs)
 {
     if (nowMs - tFrameLastMs < 1000UL) return;
@@ -205,12 +248,12 @@ static void sendTFrame(uint32_t nowMs)
     int32_t state = (int32_t)stateMachineGetState();
     float steps = stepperStepsPerSec();
     uint8_t fault = (uint8_t)safetyFaultCode();
-    uint8_t flags = 0; // no SIM, no event bits in this build
+    uint8_t flags = 0;
 
     int n = protocolBuildTelemetry(frame, (int)sizeof(frame), txSeq,
                                    temp10, setpoint, dutyPct, state, steps,
                                    fault, flags, uptimeMs);
-    if (n <= 0 || n > (int)sizeof(frame)) return;
+    if (n <= 0 || n >= (int)sizeof(frame)) return;
     if (Serial1.availableForWrite() < n) return; // drop, never block
     Serial1.write((const uint8_t *)frame, (size_t)n);
     txSeq++;
@@ -224,11 +267,159 @@ static void sendHeartbeat(uint32_t nowMs)
 
     char frame[MAX_FRAME_BYTES];
     int n = protocolBuildHeartbeat(frame, (int)sizeof(frame), txSeq);
-    if (n <= 0 || n > (int)sizeof(frame)) return;
+    if (n <= 0 || n >= (int)sizeof(frame)) return;
     if (Serial1.availableForWrite() < n) return; // drop, never block
     Serial1.write((const uint8_t *)frame, (size_t)n);
     txSeq++;
 }
+
+/* --- command path ----------------------------------------------------------- */
+
+/* Apply one parsed command and send the ACK frame.  Never blocks. */
+static void handleCommand(const char *commandId, const char *type,
+                          int32_t value10)
+{
+    float newTarget = 0.0f, newSpeed = 0.0f;
+    bool safetyOk = safetyHealthy() && sensorValid(temperature);
+
+    uint8_t reason = stateMachineApplyCommand(type, value10, temperature,
+                                              safetyOk, &newTarget,
+                                              &newSpeed);
+    if (reason == NACK_OK) {
+        if (newTarget > 0.0f) {
+            pidSetTarget(&pid, newTarget);   // slewed ramp inside pid.cpp
+        }
+        if (newSpeed > 0.0f) {
+            stepperSetSpeed(newSpeed);       // clamped in stepper.cpp
+        }
+    } else if (strcmp(type, CMD_SET_TARGET_TEMP) == 0) {
+        /* rejected setpoint: keep the old one (no state change) */
+    }
+
+    char ack[MAX_FRAME_BYTES];
+    int n = protocolBuildAck(ack, (int)sizeof(ack), txSeq, commandId,
+                             (uint8_t)(reason == NACK_OK ? 1 : 0), reason);
+    if (n > 0 && n < (int)sizeof(ack) && Serial1.availableForWrite() >= n) {
+        Serial1.write((const uint8_t *)ack, (size_t)n);
+        txSeq++;
+    }
+    debugPrint("cmd %s %s -> reason %u\n", commandId, type, (unsigned)reason);
+}
+
+/* Poll Serial1 for one frame and dispatch it. */
+static void pollUart(void)
+{
+    static char frame[MAX_FRAME_BYTES];
+    char type = 0;
+    int r = protocolPoll(frame, (int)sizeof(frame), &type);
+    if (r <= 0) return;
+
+    if (type == 'C') {
+        char commandId[PROTOCOL_COMMAND_ID_MAX + 1];
+        char cmdType[32];
+        int32_t value10 = 0;
+        uint32_t expiresAt = 0;
+        if (protocolParseCommand(frame, commandId,
+                                 (int)sizeof(commandId), cmdType,
+                                 (int)sizeof(cmdType), &value10,
+                                 &expiresAt) == 0) {
+            /* Envelope expiry: Mega-time expiry requires a shared clock,
+             * so the Mega only rejects a lifetime of 0 (never valid); the
+             * ESP32 enforces issuedAt/expiresAt with its NTP clock. */
+            if (expiresAt == 0UL) {
+                char ack[MAX_FRAME_BYTES];
+                int n = protocolBuildAck(ack, (int)sizeof(ack), txSeq,
+                                         commandId, 0, NACK_EXPIRED);
+                if (n > 0 && n < (int)sizeof(ack) &&
+                    Serial1.availableForWrite() >= n) {
+                    Serial1.write((const uint8_t *)ack, (size_t)n);
+                    txSeq++;
+                }
+            } else {
+                handleCommand(commandId, cmdType, value10);
+            }
+        } else {
+            /* Malformed fields: ACK with a generic id so the gateway can
+             * correlate the failure. */
+            char ack[MAX_FRAME_BYTES];
+            int n = protocolBuildAck(ack, (int)sizeof(ack), txSeq, "?", 0,
+                                     NACK_BAD_FORMAT);
+            if (n > 0 && n < (int)sizeof(ack) &&
+                Serial1.availableForWrite() >= n) {
+                Serial1.write((const uint8_t *)ack, (size_t)n);
+                txSeq++;
+            }
+        }
+    } else if (type == 'H') {
+        linkHeartbeat();          // feeds linkLostActive() (finding M5 fix)
+    }
+    /* T/A from the ESP32 are not expected; ignore silently. */
+}
+
+#if TEST_MODE
+/* --- bench TEST mode -------------------------------------------------------
+ * Communication-only: heater driver disabled, motor disabled.  Keyword
+ * requests on either UART get fixed replies.  Nothing here can energize
+ * the heater or run the stepper. */
+static void testModeTick(void)
+{
+    heaterOff();
+    stepperStop();
+
+    /* USB console keywords. */
+    static char line[32];
+    static uint8_t idx = 0;
+    while (Serial.available() > 0) {
+        char c = (char)Serial.read();
+        if (c == '\n' || c == '\r') {
+            line[idx] = '\0'; idx = 0;
+            if (strcmp(line, "PING") == 0) Serial.println("PONG");
+            else if (strcmp(line, "UART_TEST") == 0) Serial.println("UART_TEST_OK");
+            else if (strcmp(line, "CRC_TEST") == 0) {
+                /* protocolCrc16 is exported for exactly this check.
+                 * Vectors verified against firmware/tests/crc16-check.ps1:
+                 * "" -> FFFF, "12345678" -> A12B, "123456789" -> 29B1. */
+                uint16_t a = protocolCrc16((const uint8_t *)"", 0);
+                uint16_t b = protocolCrc16((const uint8_t *)"12345678", 8);
+                uint16_t c = protocolCrc16((const uint8_t *)"123456789", 9);
+                Serial.print("CRC_TEST ");
+                Serial.print(a, HEX); Serial.print(' ');
+                Serial.print(b, HEX); Serial.print(' ');
+                Serial.println(c, HEX);   // expect FFFF A12B 29B1
+            }
+            else if (strcmp(line, "TELEMETRY_TEST") == 0) {
+                char f[MAX_FRAME_BYTES];
+                int n = protocolBuildTelemetry(f, (int)sizeof(f), txSeq,
+                                               2450, 245, 50, 3, 500.0f, 0, 0,
+                                               uptimeMs);
+                if (n > 0) { Serial1.write((const uint8_t *)f, n); txSeq++;
+                             Serial.println("TELEMETRY_TEST_SENT"); }
+            }
+            else if (strcmp(line, "COMMAND_TEST") == 0) {
+                /* Print a correctly CRC'd C frame (reference for the
+                 * gateway) AND run the canned command through the real
+                 * apply+ACK path.  The canned setpoint is 245.0 C, inside
+                 * [TARGET_MIN_C, TARGET_MAX_C]. */
+                char f[MAX_FRAME_BYTES];
+                int n = snprintf(f, sizeof(f), "$3W,%d,C,1,testcmd,%s,2450,4294967295",
+                                 PROTOCOL_VERSION, CMD_SET_TARGET_TEMP);
+                if (n > 0 && n < (int)sizeof(f) - 8) {
+                    uint16_t crc = protocolCrc16((const uint8_t *)f, (size_t)n);
+                    Serial.print(f); Serial.print("*"); Serial.println(crc, HEX);
+                }
+                handleCommand("testcmd", CMD_SET_TARGET_TEMP, 2450);
+                Serial.println("COMMAND_TEST_SENT");
+            }
+            else if (idx == 0) { /* empty line: ignore */ }
+            else { Serial.println("TEST: unknown keyword"); }
+        } else if (idx < sizeof(line) - 1) {
+            line[idx++] = c;
+        }
+    }
+    /* Frames from the ESP32 still go through the normal parser+ACK path
+     * (pollUart), so the UART link can be exercised end to end. */
+}
+#endif /* TEST_MODE */
 
 /* setup(): heater OFF, motor stopped, state IDLE.  Nothing starts in
  * setup() (boot state). */
@@ -260,8 +451,10 @@ void setup()
     wdtStart(); // WDT enabled only when WDT_ENABLE=1
 
     debugPrint("Boot complete: heater OFF, motor stopped, state IDLE.\n");
-    debugPrint("SIM_SENSOR=%d, CTRL_LOOP_MS=%lu, WDT_ENABLE=%d\n",
-               SIM_SENSOR, (unsigned long)CTRL_LOOP_MS, WDT_ENABLE);
+    debugPrint("mode=%s SIM_SENSOR=%d CTRL_LOOP_MS=%lu WDT_ENABLE=%d TEST_MODE=%d\n",
+               (operationMode == OPERATION_MODE_REMOTE_CONTROLLED) ? "REMOTE"
+                                                                   : "LOCAL",
+               SIM_SENSOR, (unsigned long)CTRL_LOOP_MS, WDT_ENABLE, TEST_MODE);
 }
 
 /* loop(): non-blocking control loop with correct elapsed-time math. */
@@ -270,10 +463,14 @@ void loop()
     uint32_t now = millis();
     uptimeMs = now;
 
-    /* Fixed-rate control scheduling: one control task every controlLoopMs.
-     * Unsigned subtraction is rollover-safe; previousControlMs advances to
-     * the actual run time, so there is no drift and no burst of catch-up
-     * steps after a stall, and the dt seen by the PID is real elapsed time. */
+#if TEST_MODE
+    testModeTick();
+#endif
+
+    /* Incoming frames + ACKs out (non-blocking). */
+    pollUart();
+
+    /* Fixed-rate control scheduling: one control task every controlLoopMs. */
     if (now - previousControlMs >= controlLoopMs) {
         previousControlMs = now;
 
