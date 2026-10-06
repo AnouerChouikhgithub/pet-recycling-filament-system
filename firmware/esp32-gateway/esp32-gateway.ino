@@ -218,6 +218,26 @@ static uint32_t utcEpochFromTm(const struct tm *t)
     return (uint32_t)(days * 86400L + (long)t->tm_hour * 3600L +
                       (long)t->tm_min * 60L + (long)t->tm_sec);
 }
+/* v2: parse an ISO-8601 "YYYY-MM-DDTHH:MM:SS" prefix (UTC) to epoch s.
+ * Returns 0 when the string is absent or unparsable. */
+static uint32_t isoToEpoch(const char *s)
+{
+    int Y = 0, M = 0, D = 0, hh = 0, mm = 0, ss = 0;
+    if (s == NULL || s[0] == '\0' ||
+        sscanf(s, "%4d-%2d-%2dT%2d:%2d:%2d",
+               &Y, &M, &D, &hh, &mm, &ss) != 6) {
+        return 0;
+    }
+    struct tm tmv;
+    memset(&tmv, 0, sizeof(tmv));
+    tmv.tm_year = Y - 1900;
+    tmv.tm_mon = M - 1;
+    tmv.tm_mday = D;
+    tmv.tm_hour = hh;
+    tmv.tm_min = mm;
+    tmv.tm_sec = ss;
+    return utcEpochFromTm(&tmv);
+}
 
 /* -----------------------------------------------------------------------
  * Topic helpers (identical strings to the backend MqttTopicBuilder)
@@ -262,6 +282,7 @@ static constexpr float GW_TARGET_MIN_C = 20.0f;
 static constexpr float GW_TARGET_MAX_C = 260.0f;   // Mega TARGET_MAX_C
 static constexpr float GW_SPEED_MAX = 2500.0f;     // Mega MAX_STEPS_PER_SEC
 static constexpr float GW_FAN_MAX = 100.0f;
+static constexpr uint32_t CMD_MAX_FUTURE_S = 60UL; // v2: issuedAt future tolerance
 
 /* v2: "clear" = the Mega's CMD_CLEAR (firmware/mega-controller/
  * state_machine.h line 63): explicit fault-latch clear.  The Mega
@@ -291,6 +312,19 @@ static void publishEvent(const char *json)
     if (id == 0) Serial.println("[MQTT] event publish FAILED");
 }
 
+/* v2: a command rejected BEFORE forwarding still reports a command_ack
+ * FAILURE on the events topic (reason = the Mega's NACK_* code, 7 =
+ * NACK_EXPIRED), so the backend can close the commandId with a terminal
+ * state instead of waiting for a device ACK that never comes. */
+static void publishCommandAckFailure(const char *commandId, long reason)
+{
+    char json[160];
+    int n = snprintf(json, sizeof(json),
+                     "{\"type\":\"command_ack\",\"commandId\":\"%s\","
+                     "\"accepted\":false,\"reason\":%ld}",
+                     commandId, reason);
+    if (n > 0 && n < (int)sizeof(json)) publishEvent(json);
+}
 static void publishStatus(bool online)
 {
     if (!mqttConnected) return;
@@ -449,7 +483,8 @@ void handleMqttCommand(const char *topic, char *json)
      * issuedAt/expiresAt arrive as ISO-8601 strings from the backend; the
      * gateway compares expiry as epoch seconds parsed from the string. */
     struct { int v; const char *commandId; const char *type;
-             float value; bool hasValue; const char *expiresAt; } c;
+             float value; bool hasValue; const char *issuedAt;
+             const char *expiresAt; } c;
     memset(&c, 0, sizeof(c));
     c.v = -1;
 
@@ -459,6 +494,7 @@ void handleMqttCommand(const char *topic, char *json)
     }
     static char commandIdBuf[CMD_ID_LEN];
     static char typeBuf[32];
+    static char issuedBuf[40];
     static char expiresBuf[40];
 
     if ((p = strstr(json, "\"commandId\"")) != NULL) {
@@ -493,6 +529,18 @@ void handleMqttCommand(const char *topic, char *json)
         } else {
             c.value = (float)strtod(p, NULL);
             c.hasValue = true;
+        }
+    }
+    if ((p = strstr(json, "\"issuedAt\"")) != NULL) {
+        p = strchr(p + 10, '"');           // opening quote of the value
+        if (p) {
+            p++;
+            const char *e = strchr(p, '"');
+            if (e && (size_t)(e - p) < sizeof(issuedBuf)) {
+                memcpy(issuedBuf, p, (size_t)(e - p));
+                issuedBuf[e - p] = '\0';
+                c.issuedAt = issuedBuf;
+            }
         }
     }
     if ((p = strstr(json, "\"expiresAt\"")) != NULL) {
@@ -546,27 +594,23 @@ void handleMqttCommand(const char *topic, char *json)
         }
     }
 
-    /* --- validate: expiry (needs NTP; absent while time is unsynced) --- */
-    uint32_t expEpoch = 0;
-    if (c.expiresAt && c.expiresAt[0] != '\0') {
-        /* "2026-10-03T01:00:30+00:00" or "...Z" - parse the fixed-width
-         * prefix with sscanf (no strptime dependency on newlib). */
-        int Y = 0, M = 0, D = 0, hh = 0, mm = 0, ss = 0;
-        if (sscanf(c.expiresAt, "%4d-%2d-%2dT%2d:%2d:%2d",
-                   &Y, &M, &D, &hh, &mm, &ss) == 6) {
-            struct tm tmv;
-            memset(&tmv, 0, sizeof(tmv));
-            tmv.tm_year = Y - 1900;
-            tmv.tm_mon = M - 1;
-            tmv.tm_mday = D;
-            tmv.tm_hour = hh;
-            tmv.tm_min = mm;
-            tmv.tm_sec = ss;
-            expEpoch = utcEpochFromTm(&tmv);
-        }
-        if (expEpoch != 0 && timeSynced && nowEpoch() > expEpoch) {
+    /* --- validate: expiry and issued-in-future (v2; needs NTP) ---
+     * Both checks need a synced clock; while time is unsynced nothing is
+     * rejected here (the Mega still enforces its own limits, and a too-
+     * old command also fails the Mega-side envelope checks). */
+    uint32_t expEpoch = isoToEpoch(c.expiresAt);
+    uint32_t issEpoch = isoToEpoch(c.issuedAt);
+    if (timeSynced) {
+        uint32_t nowS = nowEpoch();
+        if (expEpoch != 0 && nowS > expEpoch) {
             Serial.println("[CMD] reject: command expired");
-            publishEvent("{\"type\":\"command_rejected\",\"reason\":\"expired\"}");
+            publishCommandAckFailure(c.commandId, 7);   // 7 = NACK_EXPIRED
+            return;
+        }
+        if (issEpoch != 0 && issEpoch > nowS &&
+            issEpoch - nowS > CMD_MAX_FUTURE_S) {
+            Serial.println("[CMD] reject: issuedAt more than 60 s in the future");
+            publishCommandAckFailure(c.commandId, 7);   // 7 = NACK_EXPIRED
             return;
         }
     }
