@@ -4,12 +4,19 @@
  * this session: UNTESTED on hardware.
  *
  * Faults (code, reaction, clear):
- *   - SENSOR_FAULT        (soft + latched)  ADC near rails / implausible / rate-of-change / stuck at high duty.
- *   - OVERTEMP_FAULT      (latched, hard)   temperature >= OVERTEMP_FAULT_C. heater off, motor stopped.
- *   - HEATER_NO_RISE      (latched)         duty >= NO_RISE_DUTY_PCT (%) for NO_RISE_SEC s with rise < MIN_RISE_C_PER_S.
- *   - THERMAL_RUNAWAY     (latched)         temp rising while duty 0, or > setpoint + RUNAWAY_MARGIN for RUNAWAY_SEC s.
- *   - COLD_EXTRUSION      (soft)            motor allowed only when temperature >= (setpoint - MOTOR_WINDOW_C).
- *   - WATCHDOG            (soft)            watchdog timeout. Clear: re-arm the WDT.
+ *   - SENSOR_FAULT        (latched)  ADC near rails / implausible / rate-of-change / stuck at high duty.
+ *   - OVERTEMP_FAULT      (latched)  temperature >= OVERTEMP_FAULT_C. heater off, motor stopped.
+ *   - HEATER_NO_RISE      (latched)  applied duty >= NO_RISE_DUTY_PCT% of 255 for NO_RISE_SEC s
+ *                                    while the temperature rose less than NO_RISE_MIN_RISE_C.
+ *   - THERMAL_RUNAWAY     (latched)  temp > setpoint + RUNAWAY_MARGIN_C for RUNAWAY_SEC s
+ *                                    (suppressed RUNAWAY_SUPPRESS_S after a setpoint drop).
+ *   - COLD_EXTRUSION      (latched)  motor allowed only when temperature >= (setpoint - MOTOR_WINDOW_C).
+ *   - WATCHDOG            (latched)  watchdog timeout. Clear: re-arm the WDT.
+ *
+ * v2 latch policy: EVERY fault stays latched until an EXPLICIT
+ * safetyClearFaults() call, which is reachable ONLY from the state
+ * machine on a CLEAR command while the temperature is safe.  There is
+ * no automatic clear anywhere in this file.
  *
  * NOTE: PID gains remain UNTESTED/UNTUNED (see docs/tuning-guide.md).
  *
@@ -88,6 +95,18 @@ static bool faultClear(FaultCode code, float temperature, float setpoint)
     return true;
 }
 
+/* Explicit clear path (v2): the ONLY way a latch opens.  The state
+ * machine gates this on a CLEAR command + safe temperature; faultClear()
+ * still re-checks each fault's own condition here, so a clear request
+ * can never clear a fault whose condition does not hold. */
+uint32_t safetyClearFaults(float temperature, float setpoint)
+{
+    for (uint8_t i = 1; i < FAULT_COUNT; ++i) {
+        (void)faultClear((FaultCode)i, temperature, setpoint);
+    }
+    return safetyFaultMask();
+}
+
 /* Soft over-temp kill with hysteresis (above setpoint + SOFT_MARGIN). */
 void safetySoftOvertemp(float temperature, float setpoint, bool *heaterRequested)
 {
@@ -112,7 +131,26 @@ void checkOvertemp(float temperature, bool *heaterRequested)
     }
 }
 
-/* Latch thermal runaway. */
+/* --- thermal runaway ------------------------------------------------------ */
+
+/* Setpoint-change timestamp: checkRunaway must not fire for
+ * RUNAWAY_SUPPRESS_S seconds after the setpoint was lowered (a normal
+ * cooldown looks exactly like runaway for a while: temperature above
+ * the new, lower setpoint with the heater off).  Written from the state
+ * machine on every accepted setpoint change; only LOWERINGS matter but
+ * recording all changes is safe (worst case: the suppression window is
+ * armed a bit early, never late). */
+static uint32_t setpointChangedAt = 0UL;
+
+void safetyNoteSetpointChange(uint32_t nowMs)
+{
+    setpointChangedAt = nowMs;
+}
+
+/* Latch thermal runaway.  FIX (v2): the elapsed-time comparison is now
+ * against RUNAWAY_SEC*1000UL in milliseconds (the old code compared ms
+ * against the bare second count, so the window closed ~1000x early).
+ * v2: never fires within RUNAWAY_SUPPRESS_S of a setpoint change. */
 void checkRunaway(float temperature, float setpoint, uint32_t nowMs, bool *heaterRequested)
 {
     static bool risingWhileOff = false;
@@ -120,9 +158,17 @@ void checkRunaway(float temperature, float setpoint, uint32_t nowMs, bool *heate
 
     if (temperature < 0.0f) return;
 
+    if (setpointChangedAt != 0UL &&
+        nowMs - setpointChangedAt < RUNAWAY_SUPPRESS_S * 1000UL) {
+        /* Inside the post-change suppression window: do not accumulate
+         * runaway time and do not fire. */
+        risingWhileOff = false;
+        return;
+    }
+
     if (temperature > setpoint + RUNAWAY_MARGIN_C) {
         if (!risingWhileOff) { risingWhileOff = true; risingStart = nowMs; }
-        if (nowMs - risingStart >= RUNAWAY_SEC) {
+        if (nowMs - risingStart >= RUNAWAY_SEC * 1000UL) {
             faultSet(FAULT_THERMAL_RUNAWAY);
             *heaterRequested = false;
         }
@@ -131,27 +177,72 @@ void checkRunaway(float temperature, float setpoint, uint32_t nowMs, bool *heate
     }
 }
 
-/* Heater-no-rise latch. */
-void checkNoRise(float temperature, float previous, bool heaterRequested, uint8_t *counter)
+/* --- heater no-rise -------------------------------------------------------- */
+
+/* Heater-no-rise latch (v2 redesign):
+ *   - the window is TIME-based (millis), not cycle-based, so it does not
+ *     depend on the control-loop period;
+ *   - the duty condition uses the APPLIED duty (0..255) reported by the
+ *     control path, not the PID request, so the check matches what the
+ *     heater actually received;
+ *   - the fault fires only when BOTH hold across the whole window:
+ *       applied duty >= NO_RISE_DUTY_PCT * 255 / 100, and
+ *       total rise over the window < NO_RISE_MIN_RISE_C (config.h);
+ *   - the window resets whenever the duty drops below the threshold, the
+ *     heater is off (never fire with the heater off), or the reading is
+ *     implausible (temperature < 0);
+ *   - a temperature that FALLS while duty is applied also resets the
+ *     window (a real heater at >= 90% duty cannot cool). */
+void checkNoRise(float temperature, float previous, bool heaterRequested,
+                 uint8_t appliedDuty, uint32_t nowMs)
 {
-    if (temperature < 0.0f) { *counter = 0; return; }
-    float rise = temperature - previous;
-    if (rise <= MIN_RISE_C_PER_S) {
-        if (heaterRequested && *counter < NO_RISE_SEC) {
-            (*counter)++;
-            if (*counter >= NO_RISE_SEC) faultSet(FAULT_HEATER_NO_RISE);
-        }
-    } else {
-        *counter = 0;
+    static bool windowOpen = false;
+    static uint32_t windowStart = 0UL;
+    static float windowStartTemp = 0.0f;
+
+    const uint8_t dutyThreshold = (uint8_t)((NO_RISE_DUTY_PCT * 255.0f) / 100.0f);
+
+    /* Hard reset conditions: heater off, duty dropped, implausible temp. */
+    if (!heaterRequested || appliedDuty < dutyThreshold || temperature < 0.0f) {
+        windowOpen = false;
+        return;
     }
+
+    /* A falling temperature under full duty is not a no-rise stall. */
+    if (windowOpen && temperature < previous) {
+        windowOpen = false;
+        return;
+    }
+
+    if (!windowOpen) {
+        windowOpen = true;
+        windowStart = nowMs;
+        windowStartTemp = temperature;
+        return;
+    }
+
+    if (nowMs - windowStart < NO_RISE_SEC * 1000UL) return;
+
+    float totalRise = temperature - windowStartTemp;
+    if (totalRise < NO_RISE_MIN_RISE_C) {
+        faultSet(FAULT_HEATER_NO_RISE);
+    }
+    /* Restart the evaluation window either way (checked interval). */
+    windowOpen = false;
 }
 
 /* Sensor fault check.  Returns true when the sensor is healthy.
  * Detects ADC near rails, implausible temperature, rate-of-change, and
- * stuck reading at high heater duty.  Latches SENSOR_FAULT. */
+ * stuck reading at high heater duty.  Latches SENSOR_FAULT.
+ *
+ * v2 changes:
+ *   - the 255.0f first-sample sentinel is replaced by an explicit bool;
+ *   - the 3-cycle auto-clear is REMOVED: the latch stays set until an
+ *     explicit safetyClearFaults() from the state machine. */
 bool safetySensorFaultCheck(float temperature, float setpoint, float previousTemperature, uint32_t nowMs, float heaterDuty, uint8_t *sensorFaultCounter)
 {
-    static float firstSample = 255.0f;
+    static bool haveFirstSample = false;
+    static float firstSample = 0.0f;
     static uint32_t rateCheckStart = 0UL;
     static uint32_t stuckOnStart = 0UL;
 
@@ -161,8 +252,12 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
         sensorFault = true;
     }
 
-    if (!sensorFault && firstSample != 255.0f) {
-        if (nowMs - rateCheckStart >= 1000UL) {
+    if (!sensorFault) {
+        if (!haveFirstSample) {
+            haveFirstSample = true;
+            firstSample = temperature;
+            rateCheckStart = nowMs;
+        } else if (nowMs - rateCheckStart >= 1000UL) {
             /* |T - previous_1s_sample| > 20 C/s is not physically plausible
              * on a 50 W-class heater: latch the sensor fault. */
             if (fabsf(temperature - firstSample) > 20.0f) sensorFault = true;
@@ -170,7 +265,8 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
             firstSample = temperature;
         }
     } else {
-        firstSample = temperature;
+        haveFirstSample = false;
+        firstSample = 0.0f;
         rateCheckStart = nowMs;
     }
 
@@ -185,16 +281,26 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
 
     if (sensorFault) {
         faultSet(FAULT_SENSOR);
-        *sensorFaultCounter = 0;
-    } else {
-        (*sensorFaultCounter)++;
-        if (*sensorFaultCounter >= 3) {
-            faultClear(FAULT_SENSOR, temperature, setpoint);
-            *sensorFaultCounter = 0;
-            stuckOnStart = 0UL;
-        }
     }
+    /* Diagnostic counter only: NO auto-clear is attached to it (v2). */
+    if (!sensorFault) {
+        (*sensorFaultCounter)++;
+    } else {
+        *sensorFaultCounter = 0;
+    }
+    (void)previousTemperature;
     return !sensorFault;
+}
+
+/* Bit i of the mask = fault code i is latched (bit 0 = FAULT_NONE,
+ * always 0).  All active faults are reported, not just the worst one. */
+uint32_t safetyFaultMask(void)
+{
+    uint32_t mask = 0UL;
+    for (uint8_t i = 0; i < FAULT_COUNT; ++i) {
+        if (faultStates[i].latched) mask |= (1UL << i);
+    }
+    return mask;
 }
 
 bool safetyFaultActive(void)
@@ -207,7 +313,9 @@ bool safetyFaultActive(void)
 
 FaultCode safetyFaultCode(void)
 {
-    for (uint8_t i = 0; i < FAULT_COUNT; ++i) {
+    /* Enum order is severity: the first (lowest-code) latched fault is
+     * the highest-severity one. */
+    for (uint8_t i = 1; i < FAULT_COUNT; ++i) {
         if (faultStates[i].latched) return (FaultCode)i;
     }
     return FAULT_NONE;

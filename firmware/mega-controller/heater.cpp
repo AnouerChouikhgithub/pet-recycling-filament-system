@@ -6,7 +6,19 @@
  * Driver topology is MATCHED to the legacy sketch:
  *   - both EN pins high (dual-enable, output stage controlled by PWM)
  *   - RPWM = 0, LPWM = duty
- *   - heaterOff() drives both EN LOW and both PWM 0
+ *   - heaterOff() drives both PWM 0 and both EN LOW
+ *
+ * v2 ordering rule: BOTH PWM channels are written BEFORE the EN pins.
+ * The outputs are already at their commanded levels when the bridge is
+ * enabled, so enabling can never let a stale/uninitialized PWM level
+ * through as an uncontrolled pulse.  heaterOff() writes PWM 0 first and
+ * only then drops EN, so shutdown passes through a defined zero-duty
+ * state.
+ *
+ * v2 clamp rule: setHeaterPower() is the SINGLE enforcement point of the
+ * MAX_HEATER_DUTY cap (config.h).  Values above the cap are CLAMPED to
+ * the cap (the request is not dropped and not treated as "off"); values
+ * below 0 clamp to 0.  Callers no longer need their own gate.
  *
  * Timer ownership (from config.h):
  *   Timer1 = PWM on pins 11 (LPWM) and 12 (RPWM).
@@ -23,18 +35,23 @@ void setHeaterPower(int duty)
 {
     int pwm = duty;
     if (pwm < 0) pwm = 0;
-    if (pwm > 255) pwm = 255;
+    if (pwm > MAX_HEATER_DUTY) pwm = MAX_HEATER_DUTY;
+
+    /* v2: PWM levels first, enable pins second. */
+    analogWrite(RPWM, 0);
+    analogWrite(LPWM, pwm);
 
     digitalWrite(R_EN, HIGH);
     digitalWrite(L_EN, HIGH);
-    analogWrite(RPWM, 0);
-    analogWrite(LPWM, pwm);
 }
 
 void heaterOff(void)
 {
-    digitalWrite(R_EN, LOW);
-    digitalWrite(L_EN, LOW);
+    /* v2: force both PWM channels to 0 first (defined zero-duty state),
+     * then disable the bridge. */
     analogWrite(RPWM, 0);
     analogWrite(LPWM, 0);
+
+    digitalWrite(R_EN, LOW);
+    digitalWrite(L_EN, LOW);
 }

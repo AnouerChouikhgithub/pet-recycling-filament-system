@@ -3,20 +3,28 @@
  * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. NOT HARDWARE-VERIFIED in
  * this session: UNTESTED on hardware.
  *
- * PID design notes:
- *   - derivative is taken on the MEASUREMENT (not the error).
- *   - The derivative path is a one-pole low-pass filtered, so the Kd term
- *     cannot amplify 1/f noise from the thermistor divider.
- *   - Conditional-integration anti-windup: the integrator only accumulates
- *     while the actuator is saturated in the "wrong" direction.
- *   - The output is clamped to [0, MAX_HEATER_DUTY].  MAX_HEATER_DUTY is a
- *     PWM duty cap, NOT a temperature limit.
- *   - The output is slew-rate limited with a deadband that accounts for
- *     the ADC quantisation at the operating point.
+ * PID design notes (v2):
+ *   - derivative is taken on the MEASUREMENT (not on the error), so a
+ *     setpoint change cannot kick the output through the D term;
+ *   - the derivative one-pole low-pass uses alpha = dt/(PID_DERIV_TC+dt):
+ *     the old form 1/(TC+dt) was not a proper filter gain (with TC=0.5,
+ *     dt=0.2 the old alpha was ~1.43, i.e. amplification instead of
+ *     smoothing);
+ *   - conditional-integration anti-windup via pidComputeIntegral(): the
+ *     integrator only accumulates while the actuator is NOT saturated in
+ *     the direction that would worsen the error;
+ *   - PID_INT_CLAMP <= MAX_HEATER_DUTY: even a fully wound integrator
+ *     can never demand more than the heater cap;
+ *   - the output is clamped to [0, MAX_HEATER_DUTY].  MAX_HEATER_DUTY is
+ *     a PWM duty cap, NOT a temperature limit.
+ *   - the output is slew-rate limited: only INCREASES are rate-limited.
+ *     Decreases fall through immediately, so any safety cut (soft
+ *     over-temp, forced 0) reaches the pins on the same cycle instead of
+ *     ramping down over several loops;
  *   - Bumpless transfer: on entering HEATING or READY the integrator is
  *     reset to the current output, so the heater duty does not jump.
- *   - The setpoint ramps from the current value to the target, avoiding a
- *     step in the heater duty.
+ *   - The setpoint ramps from the current value to the target, avoiding
+ *     a step in the heater duty.
  *   - ALWAYS updates the heater output, even inside the +-1 C deadband.
  *
  * Gains are the LEGACY sketch's starting point only: Kp 5.0, Ki 0.1,
@@ -37,15 +45,19 @@
 #define PID_KD         30.0f
 
 // --- anti-windup and clamps ----------------------------------------------
-#define PID_INT_CLAMP  1000.0f   // integral accumulator clamp
+// v2: integral clamp is bounded by the heater duty cap.  Even a fully
+// wound integrator can then never command more than MAX_HEATER_DUTY.
+#define PID_INT_CLAMP  ((float)MAX_HEATER_DUTY)
 #define PID_DUTY_MIN   0.0f
 #define PID_DUTY_MAX   ((float)MAX_HEATER_DUTY)
 
 // --- derivative low-pass time constant (seconds) -------------------------
 #define PID_DERIV_TC   0.5f
 
-// --- output slew-rate (PWM counts per loop) ------------------------------
-#define PID_SLEW_RATE  8.0f   // 8 duty units per 200 ms loop
+// --- output slew-rate (duty counts per second) ----------------------------
+// Slew units: duty counts per second, multiplied by dt below.  v2
+// applies this rate to INCREASES only; decreases pass through at once.
+#define PID_SLEW_RATE  8.0f
 
 // --- setpoint ramp (deg C per loop) --------------------------------------
 #define PID_SETPOINT_RAMP  1.0f
@@ -67,6 +79,7 @@ void pidInit(Pid *p, float target, int8_t operationMode)
     p->error = 0.0f;
     p->integral = 0.0f;
     p->lastError = 0.0f;
+    p->lastTemperature = 0.0f;
     p->derivFiltered = 0.0f;
     p->lastDerivative = 0.0f;
     p->lastTimeMs = 0UL;
@@ -82,6 +95,34 @@ static inline float clampf(float v, float lo, float hi)
     if (v < lo) return lo;
     if (v > hi) return hi;
     return v;
+}
+
+/* Conditional anti-windup: accumulate only when not saturated against the
+ * error.  This is now the ONE place where the integrator advances. */
+static inline void pidComputeIntegral(Pid *p)
+{
+    if (p->dutyTarget >= PID_DUTY_MAX) return;       // saturated top: skip
+    if (p->dutyTarget <= PID_DUTY_MIN && p->error > 0.0f) return; // bottom, positive err: skip
+    p->integral += PID_KI * p->error;
+    p->integral = clampf(p->integral, -PID_INT_CLAMP, PID_INT_CLAMP);
+}
+
+/* Derivative on MEASUREMENT with a one-pole low-pass, alpha = dt/(TC+dt).
+ * dT/dt is NEGATIVE while heating, so it is negated for the (heating-
+ * positive) output.  Measurement derivative also means a setpoint change
+ * can no longer kick the output through the D term. */
+static inline float pidComputeDerivative(Pid *p, float temperature, float dt)
+{
+    if (dt <= 0.0f) {
+        p->lastTemperature = temperature;
+        return 0.0f;
+    }
+    float dMeas = (temperature - p->lastTemperature) / dt;
+    float alpha = dt / (PID_DERIV_TC + dt);
+    p->derivFiltered += alpha * (dMeas - p->derivFiltered);
+    p->lastDerivative = p->derivFiltered;
+    p->lastTemperature = temperature;
+    return p->derivFiltered;
 }
 
 static inline void pidRampSetpoint(Pid *p, float target)
@@ -100,27 +141,11 @@ static inline void pidRampSetpoint(Pid *p, float target)
     }
 }
 
-static inline void pidComputeIntegral(Pid *p)
-{
-    if (p->dutyTarget >= PID_DUTY_MAX) return;       // saturated top: skip
-    if (p->dutyTarget <= PID_DUTY_MIN && p->error > 0.0f) return; // bottom, positive err: skip
-    p->integral += PID_KI * p->error;
-    p->integral = clampf(p->integral, -PID_INT_CLAMP, PID_INT_CLAMP);
-}
-
-static inline float pidComputeDerivative(Pid *p, float dt)
-{
-    if (dt <= 0.0f) return 0.0f;
-    float dError = (p->error - p->lastError) / dt;
-    p->derivFiltered += (1.0f / (PID_DERIV_TC + dt)) * (dError - p->derivFiltered);
-    p->lastDerivative = p->derivFiltered;
-    return p->derivFiltered;
-}
-
 float pidCompute(Pid *p, float temperature, uint32_t nowMs)
 {
+    bool firstCall = (p->lastTimeMs == 0UL);
     float dt = 0.0f;
-    if (p->lastTimeMs != 0UL) {
+    if (!firstCall) {
         dt = (float)(nowMs - p->lastTimeMs) / 1000.0f;
     }
     p->lastTimeMs = nowMs;
@@ -139,23 +164,32 @@ float pidCompute(Pid *p, float temperature, uint32_t nowMs)
     if (!(temperature >= TEMP_MIN_VALID && temperature <= TEMP_MAX_VALID)) {
         p->output = 0.0f;
         p->dutyTarget = 0.0f;
+        p->lastTemperature = temperature;
         return 0.0f;
     }
 
+    // v2: seed the measurement derivative on the first call so the boot
+    // transient cannot spike the D term.
+    if (firstCall) {
+        p->lastTemperature = temperature;
+    }
+
     p->error = p->setpoint - temperature;
-    p->integral += PID_KI * p->error;
-    p->integral = clampf(p->integral, -PID_INT_CLAMP, PID_INT_CLAMP);
 
-    float derivative = pidComputeDerivative(p, dt);
+    // v2: the ONLY integrator path, with conditional anti-windup.
+    pidComputeIntegral(p);
 
-    float output = p->kp * p->error + p->integral + p->kd * derivative;
+    float derivative = pidComputeDerivative(p, temperature, dt);
 
-    // Slew-rate limit.
-    float delta = output - p->dutyTarget;
-    if (delta > PID_SLEW_RATE * dt) {
-        output = p->dutyTarget + PID_SLEW_RATE * dt;
-    } else if (delta < -PID_SLEW_RATE * dt) {
-        output = p->dutyTarget - PID_SLEW_RATE * dt;
+    // Kd acts on the measurement slope: while heating, dT/dt < 0, so the
+    // term is NEGATED to oppose a fast rise (derivative-on-measurement).
+    float output = p->kp * p->error + p->integral - p->kd * derivative;
+
+    // v2 slew-rate limit: INCREASES ONLY.  A decrease must reach the
+    // pins immediately, so a safety cut is never slowed by the slew path.
+    float maxRise = PID_SLEW_RATE * dt;
+    if (output > p->dutyTarget + maxRise) {
+        output = p->dutyTarget + maxRise;
     }
     output = clampf(output, PID_DUTY_MIN, PID_DUTY_MAX);
 

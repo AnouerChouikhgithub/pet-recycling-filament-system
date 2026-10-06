@@ -7,7 +7,7 @@
  *   config.h       pin map / constants / units
  *   thermistor.cpp temperature sensing (ADC fault, rail check)
  *   pid.cpp        heater PID (non-blocking, fixed-rate dt)
- *   heater.cpp     BTS7960 drive (heaterOff -> EN LOW, PWM 0)
+ *   heater.cpp     BTS7960 drive (PWM before EN; MAX_HEATER_DUTY clamp)
  *   stepper.cpp    stepper pulses via Timer3/5 ISR (OCR derived from F_CPU)
  *   safety.cpp     independent safety layer (sensor fault, over-temp,
  *                  no-rise, runaway, cold-extrusion, watchdog, boot state)
@@ -40,6 +40,16 @@
  *     rate-limited and dropped instead of blocking)
  *   - the safety layer is the single source of truth and is checked
  *     every cycle from the control path
+ *
+ * v2 changes in this file:
+ *   - controlHeater() forces duty 0 AND heaterOff() whenever ANY safety
+ *     fault is latched (safetyFaultActive), and CLAMPS (not switches
+ *     off) above MAX_HEATER_DUTY; the cap itself is enforced inside
+ *     setHeaterPower() now (heater.cpp);
+ *   - checkNoRise() receives the APPLIED duty and a millis() timestamp
+ *     (time-window based, config.h NO_RISE_MIN_RISE_C);
+ *   - debugPrint() formats temperatures and duties as integer tenths:
+ *     AVR printf has no float support (%f would print garbage).
  */
 
 #include <Arduino.h>
@@ -107,8 +117,16 @@ static void debugPrint(const char *format, ...)
 }
 
 /* Heater control: always compute and write a duty (never frozen in the
- * deadband) and force 0 whenever the sensor is not trusted or a heater
- * fault is latched.  Returns the duty actually applied (0..MAX_HEATER_DUTY).
+ * deadband).  v2 rules, in order:
+ *   1. heatEnabled == false -> heater OFF (integrator zeroed, timestamp
+ *      refreshed: no dt spike, no wound-up burst on re-enable);
+ *   2. ANY latched safety fault (safetyFaultActive) OR an untrusted
+ *      sensor -> duty 0 AND heaterOff() (EN LOW, not just PWM 0);
+ *   3. soft over-temp kill and the hard over-temp conditions as before;
+ *   4. above MAX_HEATER_DUTY the duty is CLAMPED to the cap (the request
+ *      is not dropped and not treated as "off"); the cap is enforced
+ *      inside setHeaterPower() (heater.cpp) as the single authority.
+ * Returns the duty actually applied (0..MAX_HEATER_DUTY).
  * The .ino never calls faultSet directly: latching happens in safety.cpp. */
 static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk,
                            bool heatEnabled)
@@ -123,10 +141,18 @@ static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk,
 #else
     /* Boot rule + STOP semantics: the heater only regulates in HEATING,
      * READY, RUNNING and PAUSED (link-loss pause keeps regulation); in
-     * IDLE and COOLING it is OFF.  While off, the integrator is zeroed
-     * and the timestamp refreshed so re-enabling starts clean (no dt
-     * spike, no wound-up burst). */
+     * IDLE and COOLING it is OFF. */
     if (!heatEnabled) {
+        p->integral = 0.0f;
+        p->lastTimeMs = nowMs;
+        heaterOff();
+        return 0.0f;
+    }
+
+    /* v2: any latched fault (SENSOR, OVERTEMP, NO_RISE, RUNAWAY, ...)
+     * forces duty 0 AND de-energizes the bridge.  Widened from the old
+     * two-code check; safetyFaultActive() cannot be bypassed here. */
+    if (safetyFaultActive()) {
         p->integral = 0.0f;
         p->lastTimeMs = nowMs;
         heaterOff();
@@ -151,12 +177,12 @@ static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk,
         duty = 0.0f;
     }
 
-    if (duty <= (float)MAX_HEATER_DUTY) {
-        setHeaterPower((int)duty);
-    } else {
-        heaterOff();
-        duty = 0.0f;
+    /* v2: CLAMP above the cap (do not switch off); setHeaterPower()
+     * re-clamps anyway as the single authority. */
+    if (duty > (float)MAX_HEATER_DUTY) {
+        duty = (float)MAX_HEATER_DUTY;
     }
+    setHeaterPower((int)duty);
     return duty;
 #endif /* TEST_MODE */
 }
@@ -207,12 +233,12 @@ static void stepControl(uint32_t nowMs)
     /* 5) Latch hard over-temperature (>= OVERTEMP_FAULT_C). */
     checkOvertemp(temperature, &heaterRequested);
 
-    /* 6) Latch thermal runaway. */
+    /* 6) Latch thermal runaway (millis window, setpoint-drop suppression). */
     checkRunaway(temperature, setpoint, nowMs, &heaterRequested);
 
-    /* 7) Heater-no-rise latch. */
-    static uint8_t noRiseCounter = 0;
-    checkNoRise(temperature, previousTemperature, heaterRequested, &noRiseCounter);
+    /* 7) Heater-no-rise latch (v2: APPLIED duty + millis window). */
+    checkNoRise(temperature, previousTemperature, heaterRequested,
+                (uint8_t)heaterDutyLast, nowMs);
 
     /* 8) Heater control: always update the duty.  The heater regulates
      * only in HEATING/READY/RUNNING/PAUSED; IDLE and COOLING keep it OFF
@@ -479,8 +505,12 @@ void loop()
         /* Feed the WDT only after the control task has run. */
         wdtFeed();
 
-        debugPrint("state=%d temp=%.1fC duty=%.0f steps=%d fault=%d\n",
-                   (int)stateMachineGetState(), temperature, heaterDutyLast,
+        /* v2: temperatures and duties print as INTEGER TENTHS.  AVR
+         * printf has no float support, so %f would print garbage. */
+        int32_t temp10 = (int32_t)(temperature * 10.0f);
+        int32_t duty10 = (int32_t)(heaterDutyLast * 10.0f);
+        debugPrint("state=%d temp=%d dC duty=%d dP steps=%d fault=%d\n",
+                   (int)stateMachineGetState(), (int)temp10, (int)duty10,
                    (int)stepperStepsPerSec(), (int)safetyFaultCode());
     }
 

@@ -48,7 +48,11 @@ typedef enum {
     SM_COUNT
 } MachineState;
 
-/* Backend command names (exact strings from the MQTT contract). */
+/* Backend command names (exact strings from the MQTT contract).
+ * CMD_CLEAR ("clear") is a v2 Mega-side extension: the ONLY way to open
+ * a latched fault.  NOTE: the ESP32 gateway does not forward it yet
+ * (its knownCommands[] would reject it), so until the gateway is
+ * updated the CLEAR command is reachable only over a direct UART link. */
 #define CMD_START                 "start"
 #define CMD_PAUSE                 "pause"
 #define CMD_RESUME                "resume"
@@ -56,6 +60,7 @@ typedef enum {
 #define CMD_SET_TARGET_TEMP       "setTargetTemperature"
 #define CMD_SET_MOTOR_SPEED       "setMotorSpeed"
 #define CMD_SET_FAN               "setFan"
+#define CMD_CLEAR                 "clear"
 
 void stateMachineSetOperationMode(uint8_t mode);
 uint8_t stateMachineOperationMode(void);
@@ -73,7 +78,10 @@ bool linkLostActive(void);  // true while the ESP32 heartbeat is overdue
  * Validate + apply one command.  Returns a NACK_* reason code (0 = OK).
  * Unsupported commands (setFan) return NACK_UNSUPPORTED; values are
  * validated against config.h limits; FAULT state refuses energy-adding
- * commands.  NEVER silently accept an unsupported command. */
+ * commands.  "clear" explicitly asks the safety layer to open its
+ * latches (safetyClearFaults) while the temperature is safe; it is the
+ * only caller of that function.  NEVER silently accept an unsupported
+ * command. */
 uint8_t stateMachineApplyCommand(const char *type, int32_t value10,
                                  float temperature, bool safetyOk,
                                  float *outTargetC, float *outStepsPerSec);

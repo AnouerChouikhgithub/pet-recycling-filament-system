@@ -112,6 +112,10 @@
 // Sensor plausibility window for the COMPUTED temperature (deg C).
 #define TEMP_MIN_VALID    -10.0f   // deg C, sensor plausibility floor
 #define TEMP_MAX_VALID    400.0f   // deg C, sensor plausibility ceiling
+// Divider series resistor (ohm).  Single home: thermistor.cpp reads it.
+// V1 value matches the legacy sketch.  TODO(anouer): the board actually
+// uses a 4700 ohm series resistor; set 4700.0f at the hardware swap.
+#define THERMISTOR_SERIES_OHMS  100000.0f  // ohm, TODO(anouer): 4700.0f after hardware swap
 
 // --- PID ------------------------------------------------------------------
 #define DEFAULT_TARGET_C    245.0f   // PET extrusion target
@@ -124,10 +128,13 @@
 #define HEATER_NO_RISE_HOLD_C  50.0f // safe temp below which no-rise latches clear
 #define HEATER_HIGH_ALARM_C  300.0f  // alarm threshold (deg C)
 #define MOTOR_WINDOW_C      15.0f    // deg C: motor allowed only when temperature >= (setpoint - MOTOR_WINDOW_C); configurable, TODO(anouer)
-#define MIN_RISE_C_PER_S     0.5f    // heater-no-rise detection rate (deg C per s)
-#define NO_RISE_DUTY_PCT    90.0f    // heater-no-rise: duty >= this % for NO_RISE_SEC
+#define NO_RISE_DUTY_PCT    90.0f    // heater-no-rise: applied duty >= this % of 255
 #define NO_RISE_SEC         10UL     // heater-no-rise: duration (s)
+#define NO_RISE_MIN_RISE_C  5.0f     // heater-no-rise: min total rise (deg C) over the
+                                     // NO_RISE_SEC window below which the fault latches;
+                                     // TODO(anouer): confirm against the real thermal response
 #define RUNAWAY_SEC         10UL     // thermal runaway: duration (s)
+#define RUNAWAY_SUPPRESS_S  60UL     // thermal runaway: suppress after a setpoint drop (s)
 
 // --- Stepper --------------------------------------------------------------
 #define MAX_STEPS_PER_SEC   2500.0f  // absolute speed cap (steps / s)
@@ -162,7 +169,7 @@
 // TEST_MODE=1 disables the heater drive and the motor entirely and enables
 // PING/UART_TEST/CRC_TEST/TELEMETRY_TEST/COMMAND_TEST keyword replies on
 // Serial (USB) and Serial1.  Use it for communication-only bench tests.
-#define TEST_MODE            0
+#define TEST_MODE            1
 
 // --- Operation mode -------------------------------------------------------
 // Default REMOTE_CONTROLLED: at boot the machine stays IDLE (heater OFF,

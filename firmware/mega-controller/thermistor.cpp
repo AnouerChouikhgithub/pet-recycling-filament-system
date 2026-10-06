@@ -6,8 +6,10 @@
  * V1 divider topology: thermistor to VCC, series resistor to GND,
  * R_th = Rs * (Vcc / V - 1).
  * The constants below match the legacy sketch exactly (vcc, adcMax,
- * seriesResistor, nominalResistance, nominalTemperature, betaCoefficient).
- * TODO(anouer): confirm VALUE and topology on the real board.
+ * nominalResistance, nominalTemperature, betaCoefficient).  The divider
+ * series resistance lives in config.h as THERMISTOR_SERIES_OHMS (v2:
+ * single home for the value that must change at the hardware swap).
+ * TODO(anouer): confirm topology and all values on the real board.
  */
 
 #include "thermistor.h"
@@ -19,10 +21,11 @@
 /* --- Thermistor constants (identical to the legacy sketch) ------------- */
 #define THERM_VCC        5.0f        // legacy: vcc
 #define THERM_ADC_MAX    1023.0f     // legacy: adcMax
-#define THERM_SERIES_R   100000.0f   // legacy: seriesResistor (ohm)
 #define THERM_NOMINAL_R  100000.0f   // legacy: nominalResistance @ 25 C (ohm)
 #define THERM_NOMINAL_T  25.0f       // legacy: nominalTemperature (deg C)
 #define THERM_BETA       3950.0f     // legacy: betaCoefficient
+/* Series resistor: THERMISTOR_SERIES_OHMS from config.h (was a local
+ * THERM_SERIES_R define).  TODO(anouer): 4700.0f after hardware swap. */
 
 /* --- Oversample: THERMISTOR_OVERSAMPLE reads averaged per cycle -------- */
 static int gatherAdcValues(void)
@@ -62,8 +65,9 @@ float thermistorToCelsius(uint16_t adc)
         return -273.15f; // shorted divider (legacy guard)
     }
 
-    /* V1 divider: thermistor to VCC, series resistor to GND. */
-    float resistance = THERM_SERIES_R * (THERM_VCC / voltage - 1.0f);
+    /* V1 divider: thermistor to VCC, series resistor to GND.  The series
+     * value comes from config.h (THERMISTOR_SERIES_OHMS). */
+    float resistance = THERMISTOR_SERIES_OHMS * (THERM_VCC / voltage - 1.0f);
 
     /* Beta equation: T = 1 / ( ln(R/R0)/B + 1/(T0 + 273.15) ) - 273.15.
      * resistance == 0 (rail) makes logf() return -inf, which resolves to

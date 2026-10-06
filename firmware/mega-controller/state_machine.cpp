@@ -16,6 +16,11 @@
  * Link-loss policy is FED now (finding M5 fix): linkHeartbeat() is called
  * on every valid H frame, linkPoll() every control cycle.  Safety never
  * depends on the link.
+ *
+ * v2: "clear" (CMD_CLEAR) is the ONLY path that opens a latched safety
+ * fault: it calls safetyClearFaults() and only while the temperature is
+ * plausible and below the hard over-temp level.  v2: a LOWERED setpoint
+ * arms the runaway suppression window via safetyNoteSetpointChange().
  */
 
 #include "config.h"
@@ -80,6 +85,16 @@ bool safetyHealthy(void)
     return !safetyFaultActive();
 }
 
+/* Gate for the CLEAR command: the reading must be plausible (a dead
+ * sensor must not be able to unlock FAULT_SENSOR) and below the hard
+ * over-temp level.  safetyClearFaults() re-checks each fault's own
+ * condition on top of this. */
+static inline bool temperatureSafeForClear(float temperature)
+{
+    return (temperature >= TEMP_MIN_VALID && temperature <= TEMP_MAX_VALID &&
+            temperature < OVERTEMP_FAULT_C);
+}
+
 /* --- command application --------------------------------------------------- */
 
 uint8_t stateMachineApplyCommand(const char *type, int32_t value10,
@@ -91,6 +106,16 @@ uint8_t stateMachineApplyCommand(const char *type, int32_t value10,
     /* Fan: not firmware-controlled (always-on) - explicit, never silent. */
     if (strcmp(type, CMD_SET_FAN) == 0) return NACK_UNSUPPORTED;
 
+    if (strcmp(type, CMD_CLEAR) == 0) {
+        /* v2: the ONLY explicit fault-clear path.  Refuse while the
+         * reading is implausible or still at/above the hard over-temp
+         * level.  safetyClearFaults() re-checks each fault's own clearing
+         * condition on top of this, so a latch whose condition does not
+         * hold simply stays set. */
+        if (!temperatureSafeForClear(temperature)) return NACK_UNHEALTHY;
+        (void)safetyClearFaults(temperature, stateMachineTargetC());
+        return NACK_OK;
+    }
     if (strcmp(type, CMD_START) == 0) {
         if (!safetyOk) return NACK_UNHEALTHY;
         if (state == SM_FAULT) return NACK_INVALID_STATE;
@@ -126,6 +151,11 @@ uint8_t stateMachineApplyCommand(const char *type, int32_t value10,
         float t = (float)value10 / 10.0f;
         if (!(t >= TARGET_MIN_C && t <= TARGET_MAX_C)) return NACK_INVALID_VALUE;
         if (t > OVERTEMP_FAULT_C - 1.0f) return NACK_INVALID_VALUE;
+        if (t < targetC) {
+            /* v2: a LOWERED setpoint arms the runaway-suppression window
+             * (checkRunaway must not fire on a normal cooldown). */
+            safetyNoteSetpointChange(millis());
+        }
         targetC = t;
         if (outTargetC) *outTargetC = t;
         return NACK_OK;

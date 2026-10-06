@@ -22,7 +22,10 @@ struct Pid {
 
     float error;          // setpoint - measurement
     float integral;       // accumulated error
-    float lastError;      // previous error (for derivative)
+    float lastError;      // retained for compatibility: the v2 derivative
+                          // path no longer uses the error difference
+    float lastTemperature; // previous measurement (v2: derivative is taken
+                          // on the measurement, not on the error)
 
     float derivFiltered;  // low-pass filtered derivative
     float lastDerivative; // previous filtered derivative (for slew)
