@@ -166,7 +166,7 @@
 #define TUNING_LOG           0     // 1: print compact CSV at 1 Hz
 
 // --- Bench TEST mode ------------------------------------------------------
-// TEST_MODE=1 disables the heater drive and the motor entirely and enables
+// TEST_MODE=0 disables the heater drive and the motor entirely and enables
 // PING/UART_TEST/CRC_TEST/TELEMETRY_TEST/COMMAND_TEST keyword replies on
 // Serial (USB) and Serial1.  Use it for communication-only bench tests.
 #define TEST_MODE            1
