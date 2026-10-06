@@ -92,6 +92,16 @@ static bool uartLineActive = false;
 static uint16_t statUartFrames = 0, statUartBadCrc = 0, statUartMalformed = 0;
 static uint32_t lastMegaFrameMs = 0;
 static bool uartLinkFault = false;
+/* v2 bad-CRC noise control: with nothing wired a floating RX pin produces
+ * garbage frames.  statUartBadCrc counts EVERY event (never hidden); the
+ * console print is rate-limited to one per BAD_CRC_PRINT_MS and the
+ * per-period totals are summarised every UART_SUMMARY_MS. */
+#define BAD_CRC_PRINT_MS     10000UL
+#define UART_SUMMARY_MS      10000UL
+static uint32_t lastBadCrcPrintMs = 0;
+static uint16_t badCrcUnprinted = 0;
+static uint32_t lastUartSummaryMs = 0;
+static uint16_t sumFrames = 0, sumBadCrc = 0, sumMalformed = 0;
 
 /* -----------------------------------------------------------------------
  * CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xor-out 0) - identical
@@ -771,8 +781,17 @@ static void uartPoll(void)
                                   (size_t)(star - uartLine));
             uint16_t recv = (uint16_t)strtol(star + 1, NULL, 16);
             if (recv != calc) {
-                statUartBadCrc++;
-                Serial.println("[UART] bad CRC: dropped");
+                statUartBadCrc++;          // every event counted
+                /* v2: rate-limited print (floating RX pin noise); the
+                 * count itself is never hidden - see the 10 s summary. */
+                if (lastBadCrcPrintMs == 0 ||
+                    millis() - lastBadCrcPrintMs >= BAD_CRC_PRINT_MS) {
+                    lastBadCrcPrintMs = millis();
+                    Serial.printf("[UART] bad CRC: dropped (total=%u)\n",
+                                  (unsigned)statUartBadCrc);
+                } else {
+                    badCrcUnprinted++;
+                }
                 continue;
             }
             *star = '\0';
@@ -803,6 +822,27 @@ static void uartLinkPoll(void)
         Serial.println("[UART] LINK FAULT: no frames from Mega");
         publishEvent("{\"type\":\"uart_link_lost\",\"section\":\"mega\"}");
     }
+}
+/* v2: 10 s UART summary line - cumulative totals plus per-period deltas,
+ * so rate-limiting the bad-CRC console print hides no real counts. */
+static void uartSummaryPoll(void)
+{
+    if (lastUartSummaryMs != 0 &&
+        millis() - lastUartSummaryMs < UART_SUMMARY_MS) return;
+    lastUartSummaryMs = millis();
+    Serial.printf("[UART] 10s: frames=%u(+%u) badCrc=%u(+%u, unprinted=%u) "
+                  "malformed=%u(+%u)\n",
+                  (unsigned)statUartFrames,
+                  (unsigned)(statUartFrames - sumFrames),
+                  (unsigned)statUartBadCrc,
+                  (unsigned)(statUartBadCrc - sumBadCrc),
+                  (unsigned)badCrcUnprinted,
+                  (unsigned)statUartMalformed,
+                  (unsigned)(statUartMalformed - sumMalformed));
+    sumFrames = statUartFrames;
+    sumBadCrc = statUartBadCrc;
+    sumMalformed = statUartMalformed;
+    badCrcUnprinted = 0;
 }
 
 /* -----------------------------------------------------------------------
@@ -941,6 +981,7 @@ void loop()
 
     uartPoll();
     uartLinkPoll();
+    uartSummaryPoll();
     timePoll();
 
     /* Wi-Fi reconnect: timestamped, never blocks the loop. */
