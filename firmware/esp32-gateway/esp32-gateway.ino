@@ -826,16 +826,22 @@ void setup()
     /* UART1 to the Mega. */
     MegaLink.begin(UART_BAUD, SERIAL_8N1, UART_RX_PIN, UART_TX_PIN);
 
-    /* Hardware watchdog (G1: IDF5 config struct).  The Arduino core may
-     * already have initialised the TWDT, so init-or-reconfigure; panic on
-     * timeout so a stall backtraces on serial. */
+    /* Hardware watchdog (G1: IDF5 config struct).  Reconfigure-first (v2):
+     * core 3.x already initialised the TWDT, so esp_task_wdt_init() here
+     * logged "TWDT already initialized" at every boot.  Only if the TWDT
+     * was NOT initialised do we fall back to init().  Panic on timeout so
+     * a stall backtraces on serial. */
     esp_task_wdt_config_t wdtCfg = {
         .timeout_ms = 10000,
         .idle_core_mask = 0,
         .trigger_panic = true,
     };
-    if (esp_task_wdt_init(&wdtCfg) == ESP_ERR_INVALID_STATE) {
-        esp_task_wdt_reconfigure(&wdtCfg);
+    esp_err_t wdtErr = esp_task_wdt_reconfigure(&wdtCfg);
+    if (wdtErr == ESP_ERR_INVALID_STATE) {
+        wdtErr = esp_task_wdt_init(&wdtCfg);
+    }
+    if (wdtErr != ESP_OK) {
+        Serial.println("[BOOT] TWDT config FAILED: watchdog inactive");
     }
     esp_task_wdt_add(NULL);
 
