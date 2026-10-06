@@ -127,6 +127,8 @@
 #define RUNAWAY_MARGIN_C     5.0f    // thermal runaway alarm threshold (deg C)
 #define HEATER_NO_RISE_HOLD_C  50.0f // safe temp below which no-rise latches clear
 #define HEATER_HIGH_ALARM_C  300.0f  // alarm threshold (deg C)
+#define COOL_IDLE_C          50.0f    // deg C: COOLING -> IDLE below this (v2);
+                                      // TODO(anouer): confirm safe handling temp
 #define MOTOR_WINDOW_C      15.0f    // deg C: motor allowed only when temperature >= (setpoint - MOTOR_WINDOW_C); configurable, TODO(anouer)
 #define NO_RISE_DUTY_PCT    90.0f    // heater-no-rise: applied duty >= this % of 255
 #define NO_RISE_SEC         10UL     // heater-no-rise: duration (s)

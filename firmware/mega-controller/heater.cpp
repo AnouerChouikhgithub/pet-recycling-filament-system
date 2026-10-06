@@ -21,8 +21,8 @@
  * below 0 clamp to 0.  Callers no longer need their own gate.
  *
  * Timer ownership (from config.h):
- *   Timer1 = PWM on pins 11 (LPWM) and 12 (RPWM).
- *   Timer0 = millis() (must never be re-configured).
+ *   Timer1 = PWM on pin 12 (LPWM, OC1B).
+ *   Timer0 = millis() AND PWM on pin 13 (RPWM, OC0A) - never re-configure.
  * This sketch never touches Timer0/Timer1 prescalers or modes.
  */
 

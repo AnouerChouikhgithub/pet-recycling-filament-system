@@ -226,7 +226,7 @@ void stateMachineStep(float temperature, bool heaterRequested,
 
     case SM_COOLING:
         if (!sensorOk || !healthy) { state = SM_FAULT; break; }
-        if (temperature <= TEMP_MIN_VALID + 10.0f) state = SM_IDLE;
+        if (temperature <= COOL_IDLE_C) state = SM_IDLE;
         break;
 
     case SM_FAULT:
