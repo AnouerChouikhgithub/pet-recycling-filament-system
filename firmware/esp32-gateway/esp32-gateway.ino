@@ -263,9 +263,14 @@ static constexpr float GW_TARGET_MAX_C = 260.0f;   // Mega TARGET_MAX_C
 static constexpr float GW_SPEED_MAX = 2500.0f;     // Mega MAX_STEPS_PER_SEC
 static constexpr float GW_FAN_MAX = 100.0f;
 
+/* v2: "clear" = the Mega's CMD_CLEAR (firmware/mega-controller/
+ * state_machine.h line 63): explicit fault-latch clear.  The Mega
+ * re-validates it (temperature must be safe); the gateway only forwards
+ * it.  No heater-power or raw-duty command is added. */
 static const char *const knownCommands[] = {
     "start", "pause", "resume", "stop",
-    "setTargetTemperature", "setMotorSpeed", "setFan"
+    "setTargetTemperature", "setMotorSpeed", "setFan",
+    "clear"
 };
 
 static bool isKnownCommand(const char *t)
