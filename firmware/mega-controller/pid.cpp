@@ -12,7 +12,9 @@
  *     smoothing);
  *   - conditional-integration anti-windup via pidComputeIntegral(): the
  *     integrator only accumulates while the actuator is NOT saturated in
- *     the direction that would worsen the error;
+ *     the direction that would worsen the error, and it is TIME-BASED:
+ *     integral += Ki*error*dt, so Ki is in 1/s and the loop period no
+ *     longer scales the integral action (v2.1);
  *   - PID_INT_CLAMP <= MAX_HEATER_DUTY: even a fully wound integrator
  *     can never demand more than the heater cap;
  *   - the output is clamped to [0, MAX_HEATER_DUTY].  MAX_HEATER_DUTY is
@@ -25,11 +27,21 @@
  *     reset to the current output, so the heater duty does not jump.
  *   - The setpoint ramps from the current value to the target, avoiding
  *     a step in the heater duty.
- *   - ALWAYS updates the heater output, even inside the +-1 C deadband.
+ *   - deadband HOLD (v2.1): inside the +-PID_DEADBAND window the
+ *     integrator and the slew target are frozen and the applied duty is
+ *     the held dutyTarget (the old code snapped the duty to 0 and back,
+ *     chattering around the setpoint).  An implausible temperature still
+ *     forces output 0 immediately, before anything else runs.
  *
  * Gains are the LEGACY sketch's starting point only: Kp 5.0, Ki 0.1,
  * Kd 30.0.  They are NOT tuned.  They must be re-tuned by the owner on
  * the real machine.
+ *
+ * NOTE (v2.1): the integral is now time-based (Ki in 1/s).  At the
+ * 200 ms control loop the old per-cycle accumulation (Ki = 0.1 per loop)
+ * equalled Ki = 0.5 per second, so the SAME integral action now needs
+ * Ki ~ 0.5.  Ki stays 0.1 (weaker integral, more sluggish steady-state
+ * correction) until the owner re-tunes on the machine.
  *
  * No auto-tune is provided in this session.
  */
@@ -97,13 +109,15 @@ static inline float clampf(float v, float lo, float hi)
     return v;
 }
 
-/* Conditional anti-windup: accumulate only when not saturated against the
- * error.  This is now the ONE place where the integrator advances. */
-static inline void pidComputeIntegral(Pid *p)
+/* Conditional anti-windup, TIME-BASED integral (v2.1): the integrator
+ * advances only when the actuator is NOT saturated against the error,
+ * and accumulates Ki*error*dt so the gain is in 1/s and independent of
+ * the control-loop period.  This is the ONE place where it advances. */
+static inline void pidComputeIntegral(Pid *p, float dt)
 {
     if (p->dutyTarget >= PID_DUTY_MAX) return;       // saturated top: skip
     if (p->dutyTarget <= PID_DUTY_MIN && p->error > 0.0f) return; // bottom, positive err: skip
-    p->integral += PID_KI * p->error;
+    p->integral += PID_KI * p->error * dt;
     p->integral = clampf(p->integral, -PID_INT_CLAMP, PID_INT_CLAMP);
 }
 
@@ -176,8 +190,15 @@ float pidCompute(Pid *p, float temperature, uint32_t nowMs)
 
     p->error = p->setpoint - temperature;
 
-    // v2: the ONLY integrator path, with conditional anti-windup.
-    pidComputeIntegral(p);
+    /* v2.1 deadband HOLD: inside +-PID_DEADBAND the integrator and the
+     * slew target are FROZEN and the applied duty is the held dutyTarget.
+     * The old code zeroed only the local output, so the duty snapped to
+     * 0 and then back (chatter around the setpoint). */
+    bool inDeadband = (fabsf(p->error) < PID_DEADBAND);
+    if (!inDeadband) {
+        // v2: the ONLY integrator path, with conditional anti-windup.
+        pidComputeIntegral(p, dt);
+    }
 
     float derivative = pidComputeDerivative(p, temperature, dt);
 
@@ -193,9 +214,10 @@ float pidCompute(Pid *p, float temperature, uint32_t nowMs)
     }
     output = clampf(output, PID_DUTY_MIN, PID_DUTY_MAX);
 
-    // Deadband for ADC quantisation.
-    if (fabsf(p->error) < PID_DEADBAND) {
-        output = 0.0f;
+    // v2.1: HOLD inside the deadband (applied duty = held dutyTarget);
+    // outside it the slew target tracks the computed output as before.
+    if (inDeadband) {
+        output = p->dutyTarget;
     } else {
         p->dutyTarget = output;
     }
