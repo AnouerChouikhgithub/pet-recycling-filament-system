@@ -84,6 +84,11 @@ static uint32_t uptimeMs = 0UL;
 /* T and H frames are 1 Hz each (docs/uart-protocol.md); one shared
  * per-direction sequence number, counted only for frames actually sent. */
 static uint8_t txSeq = 0;
+
+/* Receive-side heartbeat counter: incremented for every valid H frame
+ * received from the ESP32 (see pollUart).  Exposed to bench COUNTERS
+ * output.  NOT printed per-frame (rate-limited observability only). */
+static uint16_t hbRx = 0;
 static uint32_t tFrameLastMs = 0UL;
 static uint32_t heartbeatLastMs = 0UL;
 
@@ -378,6 +383,7 @@ static void pollUart(void)
         }
     } else if (type == 'H') {
         linkHeartbeat();          // feeds linkLostActive() (finding M5 fix)
+        hbRx++;                   // valid heartbeat received from ESP32
     }
     /* T/A from the ESP32 are not expected; ignore silently. */
 }
@@ -435,6 +441,24 @@ static void testModeTick(void)
                 }
                 handleCommand("testcmd", CMD_SET_TARGET_TEMP, 2450);
                 Serial.println("COMMAND_TEST_SENT");
+            }
+            else if (strcmp(line, "COUNTERS") == 0) {
+                /* UART observability snapshot: protocol counters from
+                 * protocolCounters() plus the receive-side heartbeat
+                 * count (hbRx).  Integers only (AVR printf has no float).
+                 * NOT rate-limited: the host asked for it explicitly. */
+                uint16_t frames = 0, badCrc = 0, framing = 0, oversize = 0;
+                protocolCounters(&frames, &badCrc, &framing, &oversize);
+                Serial.print("COUNTERS frames=");
+                Serial.print(frames);
+                Serial.print(" badCrc=");
+                Serial.print(badCrc);
+                Serial.print(" framing=");
+                Serial.print(framing);
+                Serial.print(" oversize=");
+                Serial.print(oversize);
+                Serial.print(" hbRx=");
+                Serial.println(hbRx);
             }
             else if (idx == 0) { /* empty line: ignore */ }
             else { Serial.println("TEST: unknown keyword"); }

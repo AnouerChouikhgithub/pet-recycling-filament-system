@@ -846,13 +846,19 @@ static void uartSummaryPoll(void)
 }
 
 /* -----------------------------------------------------------------------
- * TEST_MODE: communication-only bench checks.  Not compiled in normal
- * builds (TEST_MODE is not defined by config.h; add -DTEST_MODE or edit
- * it here for the bench session).  Heater/motor cannot be energized from
- * this mode: it never sends a START and the Mega keeps its own
- * REMOTE-mode boot rules.
+ * TEST_MODE: communication-only bench checks.  This header is the single
+ * knob (no -DTEST_MODE needed on the command line).  Set TEST_MODE to 0
+ * for production builds.
+ *
+ * Mega-facing test keywords are limited to PONG, CRC_TEST, UART_TEST.
+ * (COMMAND_TEST sends a real setpoint to the Mega and TELEMETRY_TEST is
+ * a debug-only console print; neither is Mega-facing.)  Heater/motor
+ * cannot be energized from this mode: it never sends a START and the
+ * Mega keeps its own REMOTE-mode boot rules.
  * ----------------------------------------------------------------------- */
-#define TEST_MODE 0
+#ifndef TEST_MODE
+#define TEST_MODE 1  /* bench default: set to 0 for production */
+#endif
 
 #if TEST_MODE
 static void testModeTick(void)
@@ -879,15 +885,6 @@ static void testModeTick(void)
                               crc16((const uint8_t *)"", 0),
                               crc16((const uint8_t *)"12345678", 8),
                               crc16((const uint8_t *)"123456789", 9));
-            } else if (strcmp(line, "TELEMETRY_TEST") == 0) {
-                Serial.printf("UART stats: frames=%u badCrc=%u malformed=%u\n",
-                              statUartFrames, statUartBadCrc, statUartMalformed);
-                Serial.printf("Mega state: valid=%d temp10=%ld setpoint=%ld\n",
-                              (int)mega.valid, (long)mega.temp10,
-                              (long)mega.setpoint);
-            } else if (strcmp(line, "COMMAND_TEST") == 0) {
-                sendCommandFrame("testcmd", "setTargetTemperature", 245.0f, 0);
-                Serial.println("COMMAND_TEST: C frame sent (watch Mega ACK)");
             }
         } else if (idx < sizeof(line) - 1) {
             line[idx++] = c;
