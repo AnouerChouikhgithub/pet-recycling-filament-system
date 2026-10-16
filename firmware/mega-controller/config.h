@@ -115,7 +115,7 @@
 // Divider series resistor (ohm).  Single home: thermistor.cpp reads it.
 // V1 value matches the legacy sketch.  TODO(anouer): the board actually
 // uses a 4700 ohm series resistor; set 4700.0f at the hardware swap.
-#define THERMISTOR_SERIES_OHMS  100000.0f  // ohm, TODO(anouer): 4700.0f after hardware swap
+#define THERMISTOR_SERIES_OHMS  4700.0f  // ohm, TODO(anouer): 4700.0f after hardware swap
 
 // --- PID ------------------------------------------------------------------
 #define DEFAULT_TARGET_C    245.0f   // PET extrusion target
@@ -168,7 +168,7 @@
 #define TUNING_LOG           0     // 1: print compact CSV at 1 Hz
 
 // --- Bench TEST mode ------------------------------------------------------
-// TEST_MODE=0 disables the heater drive and the motor entirely and enables
+// TEST_MODE=1 disables the heater drive and the motor entirely and enables
 // PING/UART_TEST/CRC_TEST/TELEMETRY_TEST/COMMAND_TEST keyword replies on
 // Serial (USB) and Serial1.  Use it for communication-only bench tests.
 #define TEST_MODE            1
