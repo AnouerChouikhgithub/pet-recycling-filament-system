@@ -15,7 +15,6 @@
  *                  no-rise, runaway, cold-extrusion, watchdog, boot state)
  *   state_machine.cpp machine states + remote command application
  *   protocol.cpp   UART framing + frame RX state machine + CRC
- *   telemetry.cpp  JSON contract encoding (host reference; not called)
  *   watchdog.cpp   hardware watchdog (symbolic WDTO_*)
  *
  * Startup rule (never start the heater or motor inside setup()): at boot
@@ -70,7 +69,6 @@
 #include "heater.h"
 #include "stepper.h"
 #include "protocol.h"
-#include "telemetry.h"
 #include "watchdog.h"
 
 /* Operation mode from config.h (default: REMOTE_CONTROLLED, safe bench). */
