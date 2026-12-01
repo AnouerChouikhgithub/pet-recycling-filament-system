@@ -16,8 +16,8 @@
  *     START command arrives from the gateway.  Safe bench default: nothing
  *     heats or moves until it is explicitly commanded.
  *
- * Link-loss policy (fed by linkHeartbeat()/linkPoll(), see M5 fix): if the
- * ESP32 heartbeat is missing longer than LINK_TIMEOUT_S:
+ * Link-loss policy (fed by linkHeartbeat() on every valid H frame, see M5
+ * fix): if the ESP32 heartbeat is missing longer than LINK_TIMEOUT_S:
  *   - REMOTE_CONTROLLED: motor stops, machine goes PAUSED (heater keeps
  *     regulating inside the safe window).
  *   - LOCAL_AUTONOMOUS: machine keeps running as configured.
@@ -71,8 +71,8 @@ uint8_t stateMachineGetState(void);
 
 /* --- link heartbeat (finding M5 fix: these are actually called now) ------- */
 void linkHeartbeat(void);   // call on every valid H frame from the ESP32
-void linkPoll(uint32_t nowMs); // call every control cycle; triggers policy
 bool linkLostActive(void);  // true while the ESP32 heartbeat is overdue
+                            // (the policy runs in stateMachineStep)
 
 /* --- remote command application -------------------------------------------
  * Validate + apply one command.  Returns a NACK_* reason code (0 = OK).

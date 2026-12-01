@@ -14,8 +14,8 @@
  *     only inside the temperature window.  Link loss changes nothing.
  *
  * Link-loss policy is FED now (finding M5 fix): linkHeartbeat() is called
- * on every valid H frame, linkPoll() every control cycle.  Safety never
- * depends on the link.
+ * on every valid H frame and stateMachineStep() applies the policy.  Safety
+ * never depends on the link.
  *
  * v2: "clear" (CMD_CLEAR) is the ONLY path that opens a latched safety
  * fault: it calls safetyClearFaults() and only while the temperature is
@@ -46,13 +46,6 @@ void linkHeartbeat(void)
 {
     lastHeartbeatMs = millis();
     linkEverSeen = true;
-}
-
-void linkPoll(uint32_t nowMs)
-{
-    (void)nowMs;
-    /* Nothing to do on a poll in local mode; in remote mode the policy is
-     * evaluated by stateMachineStep() from linkLostActive(). */
 }
 
 bool linkLostActive(void)

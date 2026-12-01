@@ -91,9 +91,7 @@
 // (firmware/esp32-gateway/config.h) and firmware/docs/uart-protocol.md.
 #define PROTOCOL_VERSION    1
 #define MAX_FRAME_BYTES     96     // complete frame incl. "$3W,..*CRC\r\n"
-#define MAX_SEQ             4095
 #define SERIAL_DEBUG_CHUNK  64
-#define RX_LINE_MAX         96     // longest accepted incoming line
 
 // CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xor-out 0.
 // Vectors (verified with firmware/tests/crc16-check.ps1 against the
@@ -161,12 +159,9 @@
 
 // --- Heater ---------------------------------------------------------------
 #define MAX_HEATER_DUTY      255   // 0..255, a duty cap, NOT a temperature limit
-#define HEATER_OFF_POWER      0
 
 // --- Simulation -----------------------------------------------------------
 #define SIM_SENSOR           0     // 1: replace thermistor with a simulated curve
-#define BENCH_PRINT_ADC      0     // 1: print raw ADC + computed temperature @ 2 Hz
-#define TUNING_LOG           0     // 1: print compact CSV at 1 Hz
 
 // --- Bench TEST mode ------------------------------------------------------
 // TEST_MODE=1 disables the heater drive and the motor entirely and enables
@@ -184,6 +179,3 @@
 
 // --- LINK (Mega <-> ESP32 heartbeat) --------------------------------------
 #define LINK_TIMEOUT_S       5    // heartbeat missing before motor stops (remote mode)
-
-// --- Heater control-path guard --------------------------------------------
-#define HEATER_MIN_DUTY_FLOOR 0.0f // heater duty lower bound (0 = OFF)
