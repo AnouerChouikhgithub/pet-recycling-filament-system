@@ -74,8 +74,9 @@ fault, the next valid frame restores it.
   (`reason 0`) because no broker is reachable from this PC.  Wi-Fi/MQTT
   stayed out of scope and do not affect the UART behaviour.
 - Compile: both targets build with 0 errors (`--warnings more`).  One
-  pre-existing Mega warning remains in `telemetry.cpp` (`%f` with a
-  float), plus one upstream AsyncTCP/AsyncMqttClient deprecation warning.
+  Mega warning was in the `telemetry.cpp` reference module (`%f` with a
+  float), which has since been removed (it was never called), plus one
+  upstream AsyncTCP/AsyncMqttClient deprecation warning.
 
 ### What was NOT done
 

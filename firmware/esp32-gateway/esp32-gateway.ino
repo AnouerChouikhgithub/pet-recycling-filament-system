@@ -16,7 +16,7 @@
  *     GPIO16/17 (PSRAM owns them): setup() refuses the link if PSRAM is
  *     present.
  *
- * Software (blockers G1-G10 from docs/COMPILE-REPORT.md, all fixed):
+ * Software (blockers G1-G10 from the 2026-10-05 compile audit, all fixed):
  *   - G1: esp_task_wdt uses the IDF5 esp_task_wdt_config_t struct.
  *   - G2: no min(); std::min<int> from <algorithm> is used instead.
  *   - G3: AsyncMqttClient 0.9.0 + Async TCP 3.x (arduino-cli installs).

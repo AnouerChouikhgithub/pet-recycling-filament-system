@@ -53,10 +53,12 @@ unticked box is NOT a pass.
 - [ ] ESP32 `STATS`: `temp10`/`setpoint` update, `ageMs` < 2000.
 - [ ] `SEND temp 245` -> `accepted=1 reason=0`; `SEND temp 300` -> `reason=3`;
       `SEND fan 50` -> `reason=1`.
-- [ ] Speed contract: `SEND speed 50` -> Mega `steps=1250` in `COUNTERS`
-      (50 % x 25).  `SEND speed 0` is rejected by the Mega (`reason=3`), and
-      over MQTT the gateway rejects 0 % itself with a `command_rejected`
-      event + `command_ack` reason 3.
+- [ ] Speed contract: `SEND speed 50` -> the Mega's **periodic debug line**
+      (printed every control loop, `state=.. temp=.. duty=.. steps=.. fault=..`)
+      shows `steps=1250` (50 % x 25).  `COUNTERS` does NOT carry the speed: it
+      only prints frames/badCrc/framing/oversize/hbRx.  `SEND speed 0` is
+      rejected by the Mega (`reason=3`), and over MQTT the gateway rejects
+      0 % itself with a `command_rejected` event + `command_ack` reason 3.
 
 ### 3. Thermistor reality check (TEST 3b - NEW)
 
@@ -72,8 +74,12 @@ unticked box is NOT a pass.
       **9 (NACK_UNHEALTHY)** - the machine must refuse to start.
 - [ ] **Short A7 to GND** (power off, jumper, power on): same fault + same
       refusal, then remove the jumper.
-- [ ] `SEND clear` after the probe is back and the reading is plausible ->
-      fault mask returns to 0 (nothing clears by itself).
+- [ ] Clearing is NOT a `SEND` keyword (the Mega side understands
+      `start|stop|pause|resume|temp|speed|fan` only).  After the probe is back
+      and the reading is plausible, send the `clear` command **over MQTT**
+      (the gateway forwards it) or as a direct UART `C` frame; expect
+      `accepted=1 reason=0` and the fault mask returning to 0 (nothing clears
+      by itself).
 
 ### 4. GPIO17 (ESP32 TX) pull - link loss must pause (TEST 9b - NEW)
 
@@ -139,7 +145,8 @@ stepper power disconnected):
 - Command: see docs/BUILD-AND-TEST.md (no hardware needed).
 - Pass: `Sketch uses ... bytes` for both targets, no `error:`.
 - Fail: any compiler error - fix before touching hardware.
-- Safety: none (host only).  DONE 2026-10-05 (see docs/COMPILE-REPORT.md).
+- Safety: none (host only).  DONE 2026-12-01: both targets compile with
+  `--warnings more`, 0 errors (see docs/BUILD-AND-TEST.md).
 
 ## TEST 1 - Mega boot (USB only, NO heater/stepper power) - PASS 2026-12-01
 

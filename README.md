@@ -25,7 +25,6 @@ PET-Recycling-Filament-System/
 │   │   ├── safety.cpp/.h           # sensor/over-temp/no-rise/runaway latches
 │   │   ├── state_machine.cpp/.h    # IDLE..FAULT, command validation, link-loss policy
 │   │   ├── protocol.cpp/.h         # UART framing, CRC-16/CCITT-FALSE, RX state machine
-│   │   ├── telemetry.cpp/.h        # JSON mapping reference (not called on the Mega)
 │   │   └── watchdog.cpp/.h         # avr/wdt wrapper (WDT_ENABLE 0 by default)
 │   ├── esp32-gateway/              # ESP32 WROOM gateway (UART <-> MQTT)
 │   │   ├── esp32-gateway.ino        # Wi-Fi/MQTT state machine, command bridge
