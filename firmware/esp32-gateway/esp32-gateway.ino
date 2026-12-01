@@ -61,6 +61,7 @@
 #include <algorithm>
 
 #include "config.h"
+#include "motor_speed.h"
 
 /* UART1 to the Mega: HardwareSerial(1) on RX=GPIO16 / TX=GPIO17.
  * Declared here so every helper uses the same instance.
@@ -298,7 +299,8 @@ static bool pendingValid = false;
  * only a pre-filter (never trust the backend alone). */
 static constexpr float GW_TARGET_MIN_C = 20.0f;
 static constexpr float GW_TARGET_MAX_C = 260.0f;   // Mega TARGET_MAX_C
-static constexpr float GW_SPEED_MAX = 2500.0f;     // Mega MAX_STEPS_PER_SEC
+/* setMotorSpeed is PERCENT (0-100], see motor_speed.h; the Mega still
+ * receives steps/s.  The gateway converts, nothing else does. */
 static constexpr float GW_FAN_MAX = 100.0f;
 static constexpr uint32_t CMD_MAX_FUTURE_S = 60UL; // v2: issuedAt future tolerance
 
@@ -343,6 +345,23 @@ static void publishCommandAckFailure(const char *commandId, long reason)
                      commandId, reason);
     if (n > 0 && n < (int)sizeof(json)) publishEvent(json);
 }
+
+/* A command rejected BEFORE it reaches the Mega is still reported: a
+ * command_rejected event (human-readable reason, carries the commandId)
+ * plus the same terminal command_ack failure, so the backend can close the
+ * commandId instead of waiting for a device ACK that will never come.
+ * Nothing is ever rejected silently. */
+static void rejectCommand(const char *commandId, const char *reason, long nackCode)
+{
+    char json[192];
+    int n = snprintf(json, sizeof(json),
+                     "{\"type\":\"command_rejected\",\"commandId\":\"%s\","
+                     "\"reason\":\"%s\"}",
+                     commandId, reason);
+    if (n > 0 && n < (int)sizeof(json)) publishEvent(json);
+    publishCommandAckFailure(commandId, nackCode);
+}
+
 static void publishStatus(bool online)
 {
     if (!mqttConnected) return;
@@ -366,16 +385,19 @@ static void sendTelemetry(void)
     if (millis() - lastTelemetryMs < TELEMETRY_PERIOD_MS) return;
     lastTelemetryMs = millis();
 
+    /* motorSpeed is PERCENT 0-100 in the shared contract: the Mega
+     * reports steps/s, the gateway converts (only here). */
+    int motorPercent = motorStepsToPercent((float)mega.stepsPerSec);
     char json[256];
     int n = snprintf(json, sizeof(json),
         "{\"temperature\":%.1f,\"targetTemperature\":%.1f,"
-        "\"heaterState\":%s,\"motorState\":%s,\"motorSpeed\":%ld,"
+        "\"heaterState\":%s,\"motorState\":%s,\"motorSpeed\":%d,"
         "\"status\":\"%s\"}",
         mega.temp10 / 10.0,
         (double)mega.setpoint,
         (mega.dutyPct > 0) ? "true" : "false",
         (mega.stepsPerSec > 0) ? "true" : "false",
-        (long)mega.stepsPerSec,
+        motorPercent,
         statusFromState(mega.state, mega.fault));
     if (n < 0 || n >= (int)sizeof(json)) {
         Serial.println("[TEL] JSON overflow (bug)");
@@ -394,11 +416,17 @@ static void sendCommandFrame(const char *commandId, const char *type,
     /* value in 0.1 units on the wire (integers only, Mega has no float
      * parsing): temperature or speed * 10.  Expiry is epoch seconds.
      * seq is the gateway's own per-direction counter (Mega counts its
-     * own frames separately), shared with the 1 Hz heartbeat. */
+     * own frames separately), shared with the 1 Hz heartbeat.
+     * UNIT CONVERSION (only here): setMotorSpeed arrives as PERCENT from
+     * the backend and leaves as steps/s on the Mega link. */
+    float wireValue = value;
+    if (strcmp(type, "setMotorSpeed") == 0) {
+        wireValue = motorPercentToSteps(value);
+    }
     char body[96];
     int n = snprintf(body, sizeof(body), "$3W,%d,C,%u,%s,%s,%.0f,%lu",
                      PROTOCOL_VERSION, (unsigned)(gwSeq & 0xFFu), commandId,
-                     type, (double)(value * 10.0),
+                     type, (double)(wireValue * 10.0),
                      (unsigned long)expiresAt);
     if (n < 0 || n >= (int)sizeof(body)) {
         Serial.println("[CMD] frame overflow (bug)");
@@ -625,9 +653,17 @@ void handleMqttCommand(const char *topic, char *json)
                 return;
             }
         } else if (strcmp(c.type, "setMotorSpeed") == 0) {
-            if (!(c.value > 0.0f && c.value <= GW_SPEED_MAX)) {
-                Serial.println("[CMD] reject: speed out of range");
-                publishEvent("{\"type\":\"command_rejected\",\"reason\":\"value_out_of_range\"}");
+            /* PERCENT, (0, 100].  0 % is an explicit rejection: a speed of
+             * zero is not a command, use stop or pause.  Reported, never
+             * silently ignored. */
+            if (!motorSpeedPercentValid(c.value)) {
+                if (c.value > 0.0f) {
+                    Serial.println("[CMD] reject: speed out of range");
+                    rejectCommand(c.commandId, "value_out_of_range", 3);
+                } else {
+                    Serial.println("[CMD] reject: speed 0 % (use stop or pause)");
+                    rejectCommand(c.commandId, "speed_zero_use_stop_or_pause", 3);
+                }
                 return;
             }
         } else if (strcmp(c.type, "setFan") == 0) {
@@ -704,8 +740,11 @@ static void handleAckFrame(const char *frame)
     if (*end != ',') return;
     long reason = strtol(end + 1, NULL, 10);
 
-    /* Correlate with the in-flight command.  An ACK for an id we never
-     * sent is logged and dropped (stale replays must not ack anything). */
+    /* Correlate with the in-flight command: only the matching id clears
+     * the timeout.  NOTE: an ACK for an id the gateway never sent is still
+     * published (the backend correlates by commandId), which also covers a
+     * late ACK that arrives after a gateway reboot.  See the open risk in
+     * docs/uart-protocol.md. */
     if (pendingValid && strcmp(id, pending.commandId) == 0) {
         pending.inFlight = false;
     }
@@ -886,7 +925,8 @@ static void uartSummaryPoll(void)
  * for production builds.
  *
  * Mega-facing test keywords: PONG, CRC_TEST, UART_TEST, STATS and
- * SEND <start|stop|pause|resume|temp <C>|speed <steps/s>|fan <pct>>.
+ * SEND <start|stop|pause|resume|temp <C>|speed <pct>|fan <pct>>.  speed
+ * takes PERCENT (0-100) like the MQTT contract; the gateway converts it.
  * SEND builds the SAME C frame as the MQTT path (sendCommandFrame), so
  * the Mega re-validates it and answers with a real A frame; every SEND
  * gets a unique id (t1, t2, ...) and expiresAt 0xFFFFFFFF.
@@ -980,12 +1020,14 @@ static void handleTestLine(char *line)
         } else if (n >= 2 && strcmp(k2, "temp") == 0) {
             sendTestCommand("setTargetTemperature", true, (float)atof(k3));
         } else if (n >= 2 && strcmp(k2, "speed") == 0) {
+            /* PERCENT, like the MQTT contract.  A 0 % here is forwarded
+             * for the Mega to reject, which is the documented ACK path. */
             sendTestCommand("setMotorSpeed", true, (float)atof(k3));
         } else if (n >= 2 && strcmp(k2, "fan") == 0) {
             sendTestCommand("setFan", true, (float)atof(k3));
         } else {
             Serial.println("TEST: usage: SEND start|stop|pause|resume|"
-                           "temp <C>|speed <steps/s>|fan <pct>");
+                           "temp <C>|speed <pct>|fan <pct>");
         }
         return;
     }

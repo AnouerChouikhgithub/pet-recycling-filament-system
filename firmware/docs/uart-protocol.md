@@ -13,6 +13,19 @@ Physical layer: Mega TX1 -> 1k/2k divider -> GPIO16; GPIO17 -> 330 Ohm
 No dynamic memory on the Mega; integers only on the Mega (no float
 parsing).  Floats travel as integers scaled by 10 (0.1 fixed-point).
 
+## Units on this link vs the shared contract
+
+- The link stays in **engine units**: `setMotorSpeed` carries **steps/s**
+  (`value10` = steps/s x 10) and the `T` frame reports **steps/s**.
+- The shared backend/dashboard contract is **PERCENT** (0-100, 100 % = 2500
+  steps/s).  **Only the ESP32 gateway converts** (`motor_speed.h`:
+  percent -> steps/s on a `C` frame, steps/s -> percent, rounded and clamped
+  0-100, for telemetry).
+- A speed of **0 % is rejected**, never silently ignored: the gateway emits
+  `command_rejected` (`reason` = `speed_zero_use_stop_or_pause`) plus a
+  `command_ack` failure with reason 3, and the Mega independently refuses
+  0 steps/s with `NACK_INVALID_VALUE`.  Use `stop` or `pause`.
+
 ## Frame
 
 ```
@@ -65,7 +78,8 @@ independent PowerShell reference implementation).
   4 THERMAL_RUNAWAY, 5 COLD_EXTRUSION, 6 WATCHDOG.
 - `flags` = reserved (0 today).
 - `value10` = command value * 10 (integer wire format; 0 when the command
-  takes no value).  `expiresAt` = epoch seconds; the Mega NACKs
+  takes no value).  For `setMotorSpeed` this is **steps/s** x 10 (the gateway
+  has already converted the percent it received).  `expiresAt` = epoch seconds; the Mega NACKs
   NACK_EXPIRED when it is 0 (the ESP32 fills it; the Mega has no clock).
 
 ### Example frames
@@ -102,7 +116,7 @@ are refused explicitly - never silently accepted.
 | `resume` | none | PAUSED -> RUNNING | NACK_INVALID_STATE otherwise |
 | `stop` | none | heater + motor off (SM_COOLING) | NACK_INVALID_STATE if already IDLE/COOLING |
 | `setTargetTemperature` | deg C, [20, 260] | PID target (slew-ramped) | NACK_INVALID_VALUE out of range |
-| `setMotorSpeed` | steps/s, (0, 2500] | stepper rate (live update, clamped) | NACK_INVALID_VALUE out of range |
+| `setMotorSpeed` | PERCENT (0, 100] at the gateway -> steps/s (0, 2500] on this link | stepper rate (live update, clamped) | NACK_INVALID_VALUE out of range; 0 % rejected by the gateway before forwarding (reason 3) |
 | `setFan` | % [0,100] | NOT SUPPORTED - fans are always-on hardware | NACK_UNSUPPORTED (always) |
 
 - Unknown type -> NACK_UNKNOWN_COMMAND.  Malformed fields -> NACK_BAD_FORMAT.
@@ -154,8 +168,9 @@ Topics (must match the backend MqttTopicBuilder and mosquitto ACL):
 
   - temperature: temp10/10.  targetTemperature: Mega setpoint.
   - heaterState: dutyPct > 0.  motorState: steps/s > 0.
-  - motorSpeed: the stepper rate in steps/s (NOT RPM - documented as
-    steps/s until the owner confirms the mechanical conversion constant).
+  - motorSpeed: **PERCENT 0-100** (shared contract).  The gateway rounds
+    steps/s / 25 and clamps to 0-100; missing telemetry is "Not reported",
+    never 0.
   - status mapping: IDLE->idle, HEATING->heating, READY->heating,
     RUNNING->extruding, PAUSED->paused, COOLING->idle, FAULT->error
     (also "error" whenever fault != 0).
