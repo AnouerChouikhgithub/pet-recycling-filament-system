@@ -8,6 +8,114 @@ Tests 0-6 now carry a dated result measured on real hardware
 test PASS without its observed output; the evidence for 1-6 is in
 firmware/docs/SESSION-STATUS.md and firmware/tests/logs/.
 
+## Tomorrow's bench checklist (order is mandatory)
+
+Two boards, one multimeter, one bench supply with the heater **off and
+unplugged** until step 4.  `TEST_MODE` stays **1** on both sketches for
+steps 0-9.  Record the observed serial line for every box you tick; an
+unticked box is NOT a pass.
+
+### 0. Power OFF - wiring checks (multimeter only, nothing powered)
+
+- [ ] Boards and PSU unplugged/USB removed; heater cartridge disconnected.
+- [ ] Thermistor series resistor measured: **4.7 kOhm** (code value
+      `THERMISTOR_SERIES_OHMS = 4700.0f`).  Write the measured value down; if
+      it is not 4.7 k, stop and fix the value in `config.h` instead of
+      "tuning around it".
+- [ ] Thermistor unplugged: resistance across A7 to GND reads **4.7 kOhm**
+      (series leg only).  Plugged in at room temperature: ~**104.7 kOhm**.
+- [ ] Continuity: A7 node -> thermistor -> 5 V; A7 node -> 4.7 k -> GND.
+      No short from A7 to 5 V or GND.
+- [ ] Mega TX1 (pin 18) -> 1k -> ESP32 GPIO16, with 2k from that junction to
+      GND.  **TXS0108E is NOT in the path.**
+- [ ] ESP32 GPIO17 -> 330 Ohm -> Mega RX1 (pin 19).  No 5 V pull-up.
+- [ ] Common GND ONLY between the boards (no shared 5 V, ESP32 on its own USB
+      or buck).
+- [ ] Heater bridge: LPWM (12) / RPWM (13) / R_EN (10) / L_EN (11) landed,
+      no short to 12 V; fuse present in the heater supply.
+- [ ] Stepper driver ENABLE/SLEEP and STEP/DIR/MS1-MS3 landed; driver model
+      confirmed (TMC2209 standalone vs A4988) and compared with
+      `README.md` -> "Stepper driver: TO CONFIRM".
+- [ ] Nothing conductive on the heater block; fire extinguisher within reach.
+
+### 1. Logic power only - boot (TEST 1 / TEST 2)
+
+- [ ] Mega: `Boot complete: heater OFF, motor stopped, state IDLE.`, then
+      `state=0 duty=0`, no reset loop.
+- [ ] ESP32: `[BOOT] 3awedlou esp32-gateway`, `chip=ESP32-D0WD-V3 ...
+      psram=0`.
+- [ ] Idle voltage at the divider junction ~**3.3 V** with the link idle.
+
+### 2. Link (TEST 3 / TEST 4 / TEST 5 / TEST 6)
+
+- [ ] `CRC_TEST` -> `FFFF A12B 29B1` on both boards.
+- [ ] Mega `COUNTERS`: `hbRx` grows ~+10 per 10 s, `badCrc=0`.
+- [ ] ESP32 `STATS`: `temp10`/`setpoint` update, `ageMs` < 2000.
+- [ ] `SEND temp 245` -> `accepted=1 reason=0`; `SEND temp 300` -> `reason=3`;
+      `SEND fan 50` -> `reason=1`.
+- [ ] Speed contract: `SEND speed 50` -> Mega `steps=1250` in `COUNTERS`
+      (50 % x 25).  `SEND speed 0` is rejected by the Mega (`reason=3`), and
+      over MQTT the gateway rejects 0 % itself with a `command_rejected`
+      event + `command_ack` reason 3.
+
+### 3. Thermistor reality check (TEST 3b - NEW)
+
+- [ ] With the probe at room temperature the Mega reports **~20-30 C** in the
+      debug line (`temp=<tenths> dC`, so 250 = 25.0 C).  A floating A7 pin
+      reports ~85-125 C: if you see that with the probe CONNECTED, stop, the
+      input is open.
+- [ ] Warm the probe in your hand: the reading rises smoothly, no >20 C jump
+      per second (that would latch `FAULT_SENSOR`).
+- [ ] **Unplug the probe (sensor open).**  Expect: `fault=1` (`FAULT_SENSOR`)
+      latched, `state=6` (FAULT), heater drive stays off, and
+      `SEND start` answers `accepted=0` and the Mega reason is
+      **9 (NACK_UNHEALTHY)** - the machine must refuse to start.
+- [ ] **Short A7 to GND** (power off, jumper, power on): same fault + same
+      refusal, then remove the jumper.
+- [ ] `SEND clear` after the probe is back and the reading is plausible ->
+      fault mask returns to 0 (nothing clears by itself).
+
+### 4. GPIO17 (ESP32 TX) pull - link loss must pause (TEST 9b - NEW)
+
+- [ ] Machine running in REMOTE mode (`start` accepted, state RUNNING).
+- [ ] Pull the **GPIO17** wire (ESP32 -> Mega heartbeat path).  Within
+      **LINK_TIMEOUT_S = 5 s** (allow ~6 s for the 1 Hz heartbeat + 200 ms
+      loop) the Mega must go to `state=4` (**PAUSED**) and `steps=0`.
+- [ ] Plug it back: frames resume, no reset, heater regulation unchanged.
+- [ ] Note: with `TEST_MODE` = 1 the stepper can never move, so this proves
+      the *policy* only.  The physical "motor actually stops" check needs
+      `TEST_MODE` = 0 (step 8) - do not claim it before then.
+- [ ] Repeat by pulling **GPIO16** (Mega TX): the ESP32 raises
+      `[UART] LINK FAULT` after 6 s, telemetry stops, `uart_link_lost` is
+      published, then `[UART] link restored`.
+
+### 5. Wi-Fi / MQTT (TEST 7 / TEST 8 / TEST 9 / TEST 10 / TEST 11)
+
+- [ ] `secrets.h` present with identifier == MQTT username; nothing printed.
+- [ ] `[WIFI] connected`, `[MQTT] connected`, `subscribed: .../commands`.
+- [ ] Retained `{"online":true}` on `.../status`; kill the gateway -> LWT
+      `{"online":false}`.
+- [ ] Telemetry every 2 s, contract fields only, `motorSpeed` in **percent**.
+- [ ] `POST /api/machines/{id}/commands` `setTargetTemperature 245` ->
+      `command_ack accepted=true`, same `commandId` as the audit row.
+- [ ] Command expiry: send an envelope with a past `expiresAt` -> gateway
+      rejects, `command_ack reason=7`, nothing reaches the Mega.
+- [ ] Router off/on -> reconnect within ~30 s, no manual reset.
+
+### 6. Actuators LAST (TEST 12, TEST_MODE 0, supervised)
+
+- [ ] Only after every box above: flash `TEST_MODE` 0 builds, heater on a
+      dummy load / reduced supply, second thermometer fitted, fuse in place.
+- [ ] Motor only first: `start`, verify min/max speed clamps with
+      `setMotorSpeed` 5 % and 100 %, then the GPIO17 pull check from step 4
+      against a **really moving** motor.
+- [ ] Heater only: `setTargetTemperature` 100, verify rise, PID settle, soft
+      kill at setpoint + 2, hard latch at 260, `FAULT_HEATER_NO_RISE` when the
+      heater is disconnected.
+- [ ] Never leave the bench unattended at 245 C.
+
+---
+
 Observed on 2026-12-01 (Mega COM14, ESP32 COM13, TEST_MODE 1, heater and
 stepper power disconnected):
 

@@ -112,10 +112,12 @@
 // Sensor plausibility window for the COMPUTED temperature (deg C).
 #define TEMP_MIN_VALID    -10.0f   // deg C, sensor plausibility floor
 #define TEMP_MAX_VALID    400.0f   // deg C, sensor plausibility ceiling
-// Divider series resistor (ohm).  Single home: thermistor.cpp reads it.
-// V1 value matches the legacy sketch.  TODO(anouer): the board actually
-// uses a 4700 ohm series resistor; set 4700.0f at the hardware swap.
-#define THERMISTOR_SERIES_OHMS  4700.0f  // ohm, TODO(anouer): 4700.0f after hardware swap
+// Divider series resistor (ohm): thermistor to VCC, this resistor to GND.
+// Single home: thermistor.cpp reads it.  4700 matches the divider that is
+// actually wired (NOT the 100k of the legacy sketch).  Measure it with a
+// multimeter before the bench run (firmware/docs/bench-test-plan.md).
+// With this value: ~46 counts at 25 C, ~412 at 100 C, ~950 at 245 C.
+#define THERMISTOR_SERIES_OHMS  4700.0f  // ohm, measure and confirm on the board
 
 // --- PID ------------------------------------------------------------------
 #define DEFAULT_TARGET_C    245.0f   // PET extrusion target

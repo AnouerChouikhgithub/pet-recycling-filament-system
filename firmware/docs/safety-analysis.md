@@ -93,6 +93,76 @@ FAULT.  This is a TODO for a future revision.
   and the hard over-temperature limit (OVERTEMP_FAULT_C = 260 default)
   from process tests; TODO(anouer).
 
+## Known gap: a floating thermistor input reads as a plausible ~85-125 C
+
+Observed on the bench (2026-12-01): with **nothing wired to A7** the Mega
+reported a drifting 85-125 C and **accepted `start`**.  This section is the
+code-path explanation and a proposed fix.  **The safety code has NOT been
+changed** - it is a proposal awaiting owner approval.
+
+### Why it happened (exact code path)
+
+1. `thermistorRead()` averages 16 ADC samples and rejects only values within
+   `ADC_RAILS_MARGIN` (8) counts of either rail: `adc < 8` or `adc > 1015`.
+   A floating pin sits mid-scale (measured roughly 450-650 counts), nowhere
+   near a rail, so it returns "valid".
+2. `thermistorToCelsius()` applies the divider: `R = 4700 * (5/V - 1)`.
+   At 550 counts (V = 2.69 V) that is ~4.0 kOhm, which through the beta
+   equation (R0 = 100 k, B = 3950) is **~120 C** - a completely normal
+   looking number.
+3. `safetySensorFaultCheck()` finds nothing wrong: 120 C is inside
+   `[TEMP_MIN_VALID, TEMP_MAX_VALID]` = [-10, 400]; the drift is far slower
+   than 20 C/s; and the "stuck at high duty" check is inactive because the
+   duty is 0 in TEST_MODE.  No latch.
+4. `stateMachineApplyCommand("start")` gates on `safetyOk =
+   safetyHealthy() && sensorValid(temperature)`. Both are true (120 C is a
+   valid reading, no fault latched), so it returns `NACK_OK` and the state
+   machine enters `SM_HEATING`.
+
+In short: every check asks "is this number plausible?", and a floating
+10-bit ADC happily produces a plausible number. Nothing asks "is a probe
+actually connected?".
+
+### Why it matters once TEST_MODE is 0
+
+With the heater enabled the controller believes it is at 120 C, so the PID
+requests duty on a heater with no feedback. `FAULT_HEATER_NO_RISE` only
+latches after `NO_RISE_SEC` = 10 s at >= 90 % duty with < 5 C rise, i.e. up to
+~10 s of full-power heating with no real measurement; and if the floating node
+drifts upward the reading "rises", so the no-rise check may never fire at all
+while the element is driven open-loop.
+
+### Proposed fix (NOT implemented)
+
+1. **Cold-start plausibility gate (software, preferred).** On the first
+   control cycles after boot, and before honouring `start`, require the
+   reading to be below a cold-start ceiling (e.g. 60 C). A cold machine is at
+   ambient; an unplugged/floating input reads ~120 C. Failing it must latch
+   `FAULT_SENSOR`, keep the heater off and answer `start` with
+   `NACK_UNHEALTHY`.
+2. **Bias the input so an open probe rails (hardware).** A 1 MOhm pull-down
+   from A7 to GND makes a disconnected probe read 0 counts instead of a
+   mid-scale value that the existing rail guard already rejects.  1 MOhm
+   shifts the working range by ~0.5 %, which the beta equation absorbs.
+3. **Measure the divider.** The 245 C operating point is ~950 counts, only
+   ~65 counts below the open-circuit guard (1015). Confirm the series
+   resistor is really 4.7 kOhm and that wiring resistance does not push a
+   working probe into the rail guard (a false open-circuit at temperature).
+
+Recommendation: implement (1) and (2). Both are additive - neither weakens
+an existing check - but they touch `safety.cpp` / the control path, so they
+need explicit approval before any edit.
+
+## Note: the actuator safety paths are compiled out in TEST_MODE
+
+With `TEST_MODE` = 1 (the current bench build) the bodies of
+`controlHeater()` and `controlMotor()` in `mega-controller.ino` are replaced by
+`heaterOff()` / `stepperStop()`. The safety layer still RUNS (faults latch,
+`start` is refused, telemetry reports `fault`), but duty clamping, soft
+over-temperature and the cold-extrusion interlock are not compiled into the
+binary being tested. None of the actuator reactions above can be verified
+until a `TEST_MODE` = 0 build runs on supervised hardware.
+
 ## On the ESP32
 
 The ESP32 never switches machine outputs.  It only relays validated
