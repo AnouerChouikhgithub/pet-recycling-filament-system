@@ -1,7 +1,8 @@
 /* protocol.h - UART protocol API.
  *
- * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. NOT HARDWARE-VERIFIED in
- * this session: UNTESTED on hardware.
+ * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C.  The UART framing in this
+ * API is verified on hardware (2026-12-01, TEST_MODE 1, no actuator
+ * power).  Heater, PID, safety and actuator paths remain unverified.
  *
  * Serial1 (Mega, RX1 pin 19 / TX1 pin 18) <-> UART1 (ESP32, GPIO16 RX /
  * GPIO17 TX), 115200 8N1, no flow control.  Mega TX1 -> 1k/2k divider ->

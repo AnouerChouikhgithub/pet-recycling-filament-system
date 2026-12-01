@@ -3,8 +3,27 @@
 Staged pass/fail criteria; never skip a stage.  Build/flash commands and
 wiring: docs/BUILD-AND-TEST.md.  Protocol reference: docs/uart-protocol.md.
 
-Every test below is planned, not executed.  Do not mark any of them PASS
-until you have observed the expected output on real hardware.
+Tests 0-6 now carry a dated result measured on real hardware
+(2026-12-01).  Tests 7-12 are still planned, not executed.  Never mark a
+test PASS without its observed output; the evidence for 1-6 is in
+firmware/docs/SESSION-STATUS.md and firmware/tests/logs/.
+
+Observed on 2026-12-01 (Mega COM14, ESP32 COM13, TEST_MODE 1, heater and
+stepper power disconnected):
+
+- TEST 1: `Boot complete: heater OFF, motor stopped, state IDLE.`, then
+  `mode=REMOTE ... TEST_MODE=1`, `state=0 duty=0`, no reset loop.  The
+  boot line is truncated at `TEST_MODE` (debugPrint buffer limit).
+- TEST 2: `[BOOT] 3awedlou esp32-gateway`, `chip=ESP32-D0WD-V3 ...
+  psram=0 bytes`, no panic.  Wi-Fi connects; MQTT connects then drops
+  (no broker on this PC) - out of scope.
+- TEST 3: `CRC_TEST FFFF A12B 29B1` on both; Mega `hbRx +10` per 10 s
+  with `badCrc +0`; ESP32 sees Mega frames every second.
+- TEST 4: T frames parsed (`STATS ... ageMs=644`), MQTT publish NOT RUN.
+- TEST 5: `[ACK] t1 accepted=1 reason=0` for `SEND temp 245`.
+- TEST 6: `SEND temp 300` -> `reason=3`; `SEND fan 50` -> `reason=1`;
+  the MQTT-side expiry case was NOT RUN (no broker).
+- TEST 7-12: NOT RUN.
 
 ## TEST 0 - Compilation
 
@@ -14,7 +33,7 @@ until you have observed the expected output on real hardware.
 - Fail: any compiler error - fix before touching hardware.
 - Safety: none (host only).  DONE 2026-10-05 (see docs/COMPILE-REPORT.md).
 
-## TEST 1 - Mega boot (USB only, NO heater/stepper power)
+## TEST 1 - Mega boot (USB only, NO heater/stepper power) - PASS 2026-12-01
 
 - Connections: Mega USB only.  BTS7960 R_EN/L_EN unpowered, stepper
   supply disconnected, heater load disconnected.
@@ -28,7 +47,7 @@ until you have observed the expected output on real hardware.
 - Safety: heater must NOT heat, motor must NOT move - if either does,
   cut power and stop (wiring fault).
 
-## TEST 2 - ESP32 boot (USB only)
+## TEST 2 - ESP32 boot (USB only) - PASS 2026-12-01
 
 - Connections: ESP32 USB only (UART link optional; without secrets.h it
   boots DEGRADED which is fine for the UART stages).
@@ -39,11 +58,11 @@ until you have observed the expected output on real hardware.
 - Failure symptoms: WDT panic backtrace -> something blocks loop();
   bootloader loop -> strapping-pin conflict.
 
-## TEST 3 - UART physical link
+## TEST 3 - UART physical link - PASS 2026-12-01
 
-- Connections: Mega TX1 -> level shifter -> ESP32 RX1 (GPIO26);
-  ESP32 TX1 (GPIO25) -> level shifter (or direct: 3.3 V is a valid HIGH
-  for the Mega) -> Mega RX1; GND shared.  STILL no actuator power.
+- Connections: Mega TX1 (pin 18) -> 1k/2k divider -> ESP32 GPIO16;
+  ESP32 GPIO17 -> 330 Ohm -> Mega RX1 (pin 19); GND shared only.
+  STILL no actuator power.
 - Procedure: flash both (TEST_MODE=1 builds - set the flag, compile,
   flash, then restore 0 afterwards).  From the ESP32 monitor type
   `UART_TEST` (sends an H frame to the Mega) and `CRC_TEST` (expects
@@ -57,7 +76,7 @@ until you have observed the expected output on real hardware.
   `bad CRC` lines -> baud/garbling; framing errors -> broken GND.
 - Safety: communication only; actuators stay unpowered.
 
-## TEST 4 - Mega -> ESP32 telemetry
+## TEST 4 - Mega -> ESP32 telemetry - PARTIAL 2026-12-01
 
 - Same link.  TEST_MODE=1, type `TELEMETRY_TEST` on the Mega (sends one
   T frame) or rely on the normal 1 Hz T frames.
@@ -70,7 +89,7 @@ until you have observed the expected output on real hardware.
   username and the backend rate limit (2 msg/s); stale-data silence
   after unplugging the link is CORRECT behaviour (uart_link_lost event).
 
-## TEST 5 - ESP32 -> Mega command (canned)
+## TEST 5 - ESP32 -> Mega command (canned) - PASS 2026-12-01
 
 - TEST_MODE=1 on the ESP32: type `COMMAND_TEST` (sends a real C frame:
   setTargetTemperature 245.0).
@@ -81,7 +100,7 @@ until you have observed the expected output on real hardware.
   TEST 3); reason != 0 -> decode with the reason table in
   docs/uart-protocol.md (2 invalid state, 3 invalid value, 9 unhealthy).
 
-## TEST 6 - ACK correctness (negative cases)
+## TEST 6 - ACK correctness (negative cases) - PARTIAL 2026-12-01
 
 - Via MQTT or canned frames: send `setFan 50` (expect
   `accepted=0 reason=1` NACK_UNSUPPORTED), `setTargetTemperature 300`

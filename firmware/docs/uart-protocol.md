@@ -1,9 +1,14 @@
 # UART Protocol (ESP32 <-> Mega) - v1, implemented
 
-Status: UNTESTED on hardware (bench tests pending).
+Status: link VERIFIED on hardware 2026-12-01 (Mega 2560 + ESP32 DevKit,
+TEST_MODE 1, heater and stepper power disconnected).  Frames, CRC,
+heartbeats, ACKs and link-loss behaviour were observed; see
+firmware/docs/SESSION-STATUS.md for the evidence table.
 
 Line-delimited ASCII.  Mega Serial1 (TX1 pin 18 / RX1 pin 19) <-> ESP32
-UART1 (GPIO26 RX / GPIO25 TX), 115200 8N1, no flow control.
+UART1 (GPIO16 RX / GPIO17 TX), 115200 8N1, no flow control.
+Physical layer: Mega TX1 -> 1k/2k divider -> GPIO16; GPIO17 -> 330 Ohm
+-> Mega RX1; GND shared only.
 
 No dynamic memory on the Mega; integers only on the Mega (no float
 parsing).  Floats travel as integers scaled by 10 (0.1 fixed-point).

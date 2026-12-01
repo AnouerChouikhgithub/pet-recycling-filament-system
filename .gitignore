@@ -11,3 +11,7 @@ build/
 Thumbs.db
 
 compile-out.txt
+
+# bench logs and ad-hoc compile output (never commit)
+firmware/tests/logs/
+compile-*.txt

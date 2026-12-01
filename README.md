@@ -20,7 +20,7 @@ controller that the ESP32 gateway will eventually network.
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Arduino Mega direct control (Serial) | Done |
-| 2 | ESP32 + TXS0108E serial gateway → MQTT | **Planned**, wired on bench, bench test pending |
+| 2 | ESP32 UART gateway → MQTT | UART link **VERIFIED on hardware 2026-12-01** (1k/2k divider + 330 Ohm); MQTT/backend still untested |
 | 3 | MQTT telemetry + command bridge to backend | Done (backend side, see repo README) |
 
 This README documents the machine as it exists today (phase 1) and marks the
@@ -170,36 +170,36 @@ exist today. Serial is informational only.
 > Treat the firmware as **unprotected** until the remotes are re-verified
 > (see the "planned" sections below).
 
-## Planned: network gateway (ESP32 + TXS0108E)
+## Bench link: network gateway (ESP32 + resistor divider)
 
 ```mermaid
 flowchart LR
-  Arduino_Mega -->|Serial1 TX/RX (pin 18/19)| TXS0108E
-  TXS0108E -->|UART2| ESP32
+  Arduino_Mega -->|Serial1 TX1 pin 18| Divider[1k / 2k divider]
+  Divider -->|GPIO16 RX| ESP32
+  ESP32 -->|GPIO17 TX| R330[330 Ohm series]
+  R330 -->|Serial1 RX1 pin 19| Arduino_Mega
   ESP32 -->|Wi-Fi| MQTT_Broker
   MQTT_Broker -->|commands| ESP32
-  ESP32 -->|UART2| TXS0108E
-  TXS0108E -->|Serial1 RX/TX| Arduino_Mega
 ```
 
-**Status: PLANNED.** The physical link is wired on the bench (Arduino Mega
-Serial1 pins 18/19 ↔ TXS0108E bidirectional level shifter ↔ ESP32 UART2), but
-**is not yet tested**, and **the protocol is not yet defined**. No pin numbers
-below are final — mark confirmed after the bench test.
+**Status: the UART link is VERIFIED on real hardware (2026-12-01).**
+Level shifting is a 1k/2k resistor divider (Mega TX 5 V → ~3.3 V) and a
+330 Ohm series resistor on the ESP32 TX line; the TXS0108E is no longer
+used. All nine bench tests (CRC, both directions, heartbeats, telemetry,
+ACKs, 10 minute soak, link loss) passed with heater and stepper power
+disconnected; `firmware/tests/uart_link_test.py` reproduces them. MQTT and
+the backend remain untested. See `firmware/docs/SESSION-STATUS.md`.
 
 | Signal | Source | Target | Note |
 |---|---|---|---|
-| Mega TX1 (pin 18) → TXS B1 → A1 → ESP32 RX | Firmware TX path | ESP32 UART2 RX | `TODO(anouer): confirm board model` |
-| ESP32 TX → A2 → B2 → Mega RX1 (pin 19) | Firmware RX path | Mega Serial1 RX | |
-| TXS VCCA | ESP32 3V3 | TXS0108E power | |
-| TXS VCCB | Mega 5V | TXS0108E power | |
-| TXS OE | 3V3 | TXS0108E bidirectional enable | |
-| GND | common | TXS0108E / ESP32 / Mega | |
-| ESP32 5V / VIN | **temporarily** from Mega 5V | ESP32 power | For bench only — a dedicated 12 V→5 V buck converter is planned |
+| Mega TX1 (pin 18) | 1k series, 2k to GND | ESP32 GPIO16 (RX) | ~3.3 V idle at the junction (measure it) |
+| ESP32 GPIO17 (TX) | 330 Ohm series | Mega RX1 (pin 19) | 3.3 V is a valid HIGH for the Mega |
+| GND | common | ESP32 / Mega | Share GND ONLY |
 
-> **Note:** the `ESP32` is `UART2 (GPIO16/17 on a classic DevKit) -
-> TODO(anouer): confirm board model`. Do not treat GPIO16/17 as final until the
-> dev kit is confirmed.
+> **Note:** GPIO16/17 are the classic DevKit UART2 pair. A WROVER module uses
+> them for PSRAM and cannot use this wiring; the gateway checks `psramFound()`
+> at boot and refuses to start UART1 rather than corrupting the link.
+> Never tie the Mega 5 V rail to the ESP32 while both boards are on USB.
 
 ## Telemetry / command contract
 

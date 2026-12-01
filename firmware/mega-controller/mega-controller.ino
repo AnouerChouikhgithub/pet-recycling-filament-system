@@ -1,7 +1,9 @@
 /* mega-controller.ino - PET-extrusion controller for the Arduino Mega 2560.
  *
- * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. NOT HARDWARE-VERIFIED in
- * this session: UNTESTED on hardware.
+ * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C.  The UART link (framing,
+ * CRC, commands, ACKs) is verified on hardware 2026-12-01 with TEST_MODE 1
+ * and heater/stepper power disconnected.  The heater, PID, safety and
+ * actuator paths are still NOT hardware-verified.
  *
  * Thin entry point.  All operation lives in the tabs:
  *   config.h       pin map / constants / units

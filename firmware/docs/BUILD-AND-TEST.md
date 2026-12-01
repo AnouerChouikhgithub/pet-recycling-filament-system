@@ -1,13 +1,14 @@
 # BUILD-AND-TEST.md - firmware build, flash and bench guide
 
-Status: UNTESTED on hardware.  Compile results are real (this host has
-arduino-cli); every hardware statement below is a plan, not a result.
+Status: the UART link between the two boards is VERIFIED on hardware
+(2026-12-01, see docs/SESSION-STATUS.md).  Compile results are real.
+Actuators, MQTT and the backend are still UNTESTED on hardware.
 
 ## Toolchain (verified installed on this PC)
 
 - arduino-cli 1.5.1 (scoop shim) - the Arduino IDE works identically.
 - Arduino AVR core 1.8.8 (`arduino:avr`) - Mega 2560 target.
-- ESP32 core 3.3.11 (`esp32:esp32`, Arduino-ESP32 3.x / ESP-IDF 5.x).
+- ESP32 core 4.0.0 (`esp32:esp32`, the version installed on this PC).
 - Libraries (user dir `Documents\Arduino\libraries`):
   - AsyncMqttClient 0.9.0 (MQTT client, QoS 1, Last Will)
   - Async TCP 3.5.0 (transport dependency)
@@ -67,17 +68,23 @@ notice when secrets.h is absent).
 ## UART wiring (Mega <-> ESP32)
 
 ```
-Mega TX1 (pin 18) -> level shifting -> ESP32 RX1 (GPIO26)
-Mega RX1 (pin 19) <- level shifting <- ESP32 TX1 (GPIO25)
-GND <-> GND
+Mega TX1 (pin 18) --[1 kOhm]--+-- ESP32 GPIO16 (RX)
+                              |
+                            [2 kOhm]
+                              |
+                             GND
+ESP32 GPIO17 (TX) --[330 Ohm]-- Mega RX1 (pin 19)
+ESP32 GND ---------------------- Mega GND
 ```
 
 115200 8N1, no flow control.  The Mega TX is 5 V and the ESP32 RX pin is
-NOT 5 V tolerant: a level shifter (or a divider, e.g. 1k/2k) is REQUIRED
-on the Mega TX1 -> ESP32 RX1 line.  The project docs do NOT confirm a
-shifter is fitted - verify on the schematic before the first powered
-test.  Do NOT connect the ESP32 USB 5 V and the Mega 5 V rail to the same
-node; share GND only.
+NOT 5 V tolerant, so a 1k/2k divider brings it to ~3.3 V (measure that at
+the junction while the line is idle).  The 330 Ohm series resistor on the
+ESP32 TX line limits the current into the Mega RX pin; 3.3 V is a valid
+HIGH for the Mega.  The TXS0108E shifter is NOT used on this bench.
+Share GND ONLY - never connect the ESP32 supply to the Mega 5 V rail
+while both boards are on USB.  GPIO16/17 are unusable on a WROVER module
+(PSRAM); the gateway prints a STOP message instead of starting UART1.
 
 ## Watchdog enablement (Mega)
 
@@ -96,3 +103,45 @@ timeout is 4 s, fed after every control cycle).
 7. MQTT connection.  8. Telemetry reaches broker.  9. Backend receives it.
 10. ONLY THEN commands (setTargetTemperature first).
 11. ONLY AFTER command tests: actuators, on a dummy load, supervised.
+
+## Automated UART link test (used 2026-12-01)
+
+```bat
+pip install pyserial
+py -3 firmware\tests\uart_link_test.py --mega COM14 --esp COM13
+py -3 firmware\tests\uart_link_test.py --mega COM14 --esp COM13 --skip-9
+py -3 firmware\tests\uart_link_test.py --mega COM14 --esp COM13 --link-loss
+```
+
+The script reads both USB consoles continuously (Mega 9600, ESP32
+115200), writes timestamped logs into `firmware/tests/logs/`, drives
+TESTS 1-9 and exits non-zero if any test fails.  It releases DTR/RTS
+after opening the ports: asserted lines hold EN low and can leave the
+ESP32 in ROM download mode.
+
+## Troubleshooting: ESP32 stuck at "waiting for download"
+
+After an upload, a CH9102 board can stay in the ROM bootloader
+(`rst:0x1`, `boot:0x3 (DOWNLOAD_BOOT)`, then `waiting for download`) and
+the sketch never runs - no `[BOOT]` line, no heartbeats, Mega `hbRx`
+stays 0.  Either press EN/RESET on the board, or run:
+
+```bat
+py -3 firmware\tests\esp32_reset.py COM13
+```
+
+which pulses EN with IO0 high and prints the boot log.
+
+## Measured results (2026-12-01, real hardware)
+
+- Both targets compile with 0 errors (`--warnings more`).
+- CRC vectors `FFFF A12B 29B1` print identically on both boards.
+- Mega -> ESP32 telemetry arrives with `ageMs` well under 2000.
+- ESP32 -> Mega heartbeat: `hbRx` +10 per 10 s, `badCrc +0`.
+- Commands: 245 C -> `accepted=1 reason=0`; 300 C -> `reason=3`;
+  `setFan` -> `reason=1`; `start`/`stop` -> `accepted=1 reason=0`.
+- 10 minute soak: 1204 ESP32 frames, `badCrc +0`, `malformed +0`, no
+  reboot on either board, no link fault.
+- Link loss: pulling the GPIO16 wire raises
+  `[UART] LINK FAULT: no frames from Mega` after the 6 s timeout and
+  `[UART] link restored` when it is plugged back; frames resume.

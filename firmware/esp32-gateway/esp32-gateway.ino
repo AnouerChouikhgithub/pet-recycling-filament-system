@@ -2,7 +2,8 @@
  * esp32-gateway.ino - Network gateway from MQTT to the Mega controller.
  *
  * THIS FIRMWARE TALKS TO A CONTROLLER THAT DRIVES A HEATER NEAR 245 C.
- * NOT HARDWARE-VERIFIED in this session: UNTESTED on hardware.
+ * UART link verified on hardware 2026-12-01 (TEST_MODE 1, heater and
+ * stepper power disconnected).  MQTT/backend paths are still untested.
  *
  * Arduino framework, ESP32 DevKit V1 (esp32:esp32:esp32), core 3.3.11
  * (Arduino-ESP32 3.x / ESP-IDF 5.x).
@@ -1017,7 +1018,7 @@ void setup()
     delay(50);
     Serial.println();
     Serial.println("[BOOT] 3awedlou esp32-gateway");
-    Serial.println("[BOOT] UNTESTED on hardware - bench build");
+    Serial.println("[BOOT] bench build - UART link verified 2026-12-01");
 
     memset(&mega, 0, sizeof(mega));
     memset(&pending, 0, sizeof(pending));

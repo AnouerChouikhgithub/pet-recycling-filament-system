@@ -2,7 +2,8 @@
  * config.h - ESP32 gateway configuration.
  *
  * THIS FIRMWARE TALKS TO A CONTROLLER THAT DRIVES A HEATER NEAR 245 C.
- * NOT HARDWARE-VERIFIED in this session: UNTESTED on hardware.
+ * UART link verified on hardware 2026-12-01 (TEST_MODE 1, heater and
+ * stepper power disconnected).  MQTT/backend paths are still untested.
  *
  * UART1: GPIO16 (RX) = the Mega's Serial1 TX1 (pin 18) through a 1k/2k
  * resistor divider (5 V -> 3.3 V); GPIO17 (TX) = the Mega's Serial1 RX1
