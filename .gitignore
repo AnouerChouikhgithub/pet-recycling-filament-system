@@ -1,7 +1,8 @@
-
-firmware/esp32-gateway/secrets.h
+# credentials - NEVER commit or print
 secrets.h
+firmware/esp32-gateway/secrets.h
 
+# build output
 build/
 *.hex
 *.elf
@@ -10,8 +11,11 @@ build/
 .DS_Store
 Thumbs.db
 
-compile-out.txt
-
 # bench logs and ad-hoc compile output (never commit)
 firmware/tests/logs/
 compile-*.txt
+compile-out.txt
+
+# host unit test binaries (the runner builds into a temp dir; ignore in-tree builds)
+firmware/tests/host/host-tests
+firmware/tests/host/host-tests.exe
