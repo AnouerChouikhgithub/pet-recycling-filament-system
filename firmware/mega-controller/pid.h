@@ -22,8 +22,6 @@ struct Pid {
 
     float error;          // setpoint - measurement
     float integral;       // accumulated error
-    float lastError;      // retained for compatibility: the v2 derivative
-                          // path no longer uses the error difference
     float lastTemperature; // previous measurement (v2: derivative is taken
                           // on the measurement, not on the error)
 
@@ -43,8 +41,6 @@ extern "C" {
 
 void pidInit(Pid *p, float target, int8_t operationMode);
 void pidSetTarget(Pid *p, float target);
-void pidSetGains(Pid *p, float kp, float ki, float kd);
-void pidResetIntegrator(Pid *p, float duty);
 float pidCompute(Pid *p, float temperature, uint32_t nowMs);
 
 #ifdef __cplusplus

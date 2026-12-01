@@ -90,7 +90,6 @@ void pidInit(Pid *p, float target, int8_t operationMode)
     p->target = target;
     p->error = 0.0f;
     p->integral = 0.0f;
-    p->lastError = 0.0f;
     p->lastTemperature = 0.0f;
     p->derivFiltered = 0.0f;
     p->lastDerivative = 0.0f;
@@ -227,15 +226,3 @@ float pidCompute(Pid *p, float temperature, uint32_t nowMs)
 }
 
 void pidSetTarget(Pid *p, float target) { p->target = target; }
-
-void pidSetGains(Pid *p, float kp, float ki, float kd)
-{
-    p->kp = kp; p->ki = ki; p->kd = kd;
-}
-
-void pidResetIntegrator(Pid *p, float duty)
-{
-    // Bumpless: set the integrator so steady-state output equals duty.
-    p->integral = duty - p->kp * p->error;
-    p->integral = clampf(p->integral, -PID_INT_CLAMP, PID_INT_CLAMP);
-}

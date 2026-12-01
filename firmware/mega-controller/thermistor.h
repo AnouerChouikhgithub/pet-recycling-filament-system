@@ -21,9 +21,6 @@ float thermistorToCelsius(uint16_t adc);
 /* Public read: average ADC -> Celsius (or -273.15f on fault). */
 float readSensor(void);
 
-/* Alias kept for compatibility. */
-static inline float readingTemperature(void) { return thermistorToCelsius((uint16_t)thermistorRead()); }
-
 #ifdef __cplusplus
 }
 #endif
