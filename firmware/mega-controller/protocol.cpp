@@ -3,12 +3,15 @@
  * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. NOT HARDWARE-VERIFIED in
  * this session: UNTESTED on hardware.
  *
- * Serial1 (Mega, TX1 pin 18 / RX1 pin 19) <-> UART1 (ESP32 GPIO26/25),
- * 115200 8N1, no flow control.
+ * Serial1 (Mega, TX1 pin 18 / RX1 pin 19) <-> UART1 (ESP32 GPIO16/17),
+ * 115200 8N1, no flow control.  Mega TX1 -> 1k/2k divider -> ESP32 GPIO16;
+ * ESP32 GPIO17 -> 330 ohm -> Mega RX1.
  *
  * Frame:  $3W,<ver>,<type>,<seq>,<payload...>*<CRC16-hex>\r\n
- *   - CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xor-out 0) over the
- *     bytes between '$' and '*'.
+ *   - CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xor-out 0) over ALL
+ *     bytes from '$' (INCLUSIVE) up to but not including '*'.  The '$' is
+ *     part of the CRC scope on both sides, so the receive buffer keeps it
+ *     at rxFrame[0].
  *   - Sequencum numbers are per direction: the Mega counts only the
  *     frames it sends.
  *
@@ -111,7 +114,11 @@ int protocolPoll(char *frame, int maxLen, char *typeChar)
         switch (rxState) {
         case RX_IDLE:
             if (c == '$') {
-                rxLen = 0;
+                /* Keep the '$' in the buffer: the CRC scope includes it
+                 * ('$'..'*' exclusive), exactly as the sender computes it.
+                 * Dropping it made every frame fail CRC (bench bug A). */
+                rxFrame[0] = '$';
+                rxLen = 1;
                 rxCrcDigits = 0;
                 rxState = RX_BODY;
             }
@@ -147,7 +154,8 @@ int protocolPoll(char *frame, int maxLen, char *typeChar)
 
         case RX_EOL:
             if (c == '\n' || c == '\r') {
-                /* complete: verify CRC over the body between '$' and '*' */
+                /* complete: verify CRC over rxFrame[0..rxLen) - from the
+                 * '$' (inclusive) up to, not including, the '*' */
                 uint16_t calc = protocolCrc16((const uint8_t *)rxFrame, rxLen);
                 uint16_t recv = 0;
                 for (uint8_t i = 0; i < 4; ++i) {
@@ -155,7 +163,9 @@ int protocolPoll(char *frame, int maxLen, char *typeChar)
                 }
                 if (recv == calc) {
                     memcpy(frame, rxFrame, (size_t)rxLen + 1);
-                    *typeChar = (rxLen >= 5) ? rxFrame[4] : '\0';
+                    /* "$3W,1,<type>,...": the type is at index 6.  Index 4
+                     * is the ',' after the version digit (bench bug B). */
+                    *typeChar = (rxLen >= 7) ? rxFrame[6] : '\0';
                     rxFrameCount++;
                     rxReset();
                     return 1;

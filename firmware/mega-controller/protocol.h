@@ -3,13 +3,15 @@
  * THIS FIRMWARE CONTROLS A HEATER NEAR 245 C. NOT HARDWARE-VERIFIED in
  * this session: UNTESTED on hardware.
  *
- * Serial1 (Mega, RX1 pin 19 / TX1 pin 18) <-> UART1 (ESP32, GPIO26 RX /
- * GPIO25 TX), 115200 8N1, no flow control.
+ * Serial1 (Mega, RX1 pin 19 / TX1 pin 18) <-> UART1 (ESP32, GPIO16 RX /
+ * GPIO17 TX), 115200 8N1, no flow control.  Mega TX1 -> 1k/2k divider ->
+ * ESP32 GPIO16; ESP32 GPIO17 -> 330 ohm -> Mega RX1; GND shared only.
  *
  * Frame:  $3W,<ver>,<type>,<seq>,<fields...>*<CRC16-hex>\r\n
  *
- *   - CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xor-out 0) over the
- *     bytes between '$' and '*', excluding the '$' and the '*'.
+ *   - CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xor-out 0) over ALL
+ *     bytes from '$' (INCLUSIVE) up to but not including '*'.  The '$' is
+ *     inside the CRC scope on both sides.
  *   - Max frame MAX_FRAME_BYTES (96) bytes including terminator.
  *   - seq: one per-direction counter (Mega counts only frames it sends;
  *     the ESP32 mirrors its own counter on C frames).
@@ -55,8 +57,9 @@ uint16_t protocolCrc16(const uint8_t *data, size_t len);
 /* --- receive / parse (ESP32 -> Mega) -------------------------------------- */
 
 /* Poll Serial1 for one complete frame.  Non-blocking.  Returns
- *   1 = a frame was received (frame[] holds it without '$'/'*'/'\n',
- *       typeChar is the frame type, fields point into frame),
+ *   1 = a frame was received (frame[] keeps its leading '$' and has no
+ *       '*'/CRC/CRLF; a C frame's fields start at frame + 6),
+ *       typeChar is the frame type (rxFrame[6]),
  *   0 = no complete frame yet,
  *  -1 = malformed/oversize frame dropped (framing errors counter++). */
 int protocolPoll(char *frame, int maxLen, char *typeChar);

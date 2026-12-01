@@ -22,7 +22,10 @@
  * valid START command arrives over the link.
  *
  * Serial1 (RX1 pin 19 / TX1 pin 18) is wired to the ESP32 UART1
- * (GPIO26 RX / GPIO25 TX).  115200 8N1.  Receive path: the standard
+ * (GPIO16 RX / GPIO17 TX).  115200 8N1.  Mega TX1 -> 1k/2k divider ->
+ * ESP32 GPIO16; ESP32 GPIO17 -> 330 ohm -> Mega RX1; GND shared only.
+ * The CRC scope includes the '$' (rxFrame[0]) - see protocol.cpp.
+ * Receive path: the standard
  * Arduino Serial1 RX ISR + FIFO, polled from loop() by protocolPoll()
  * (the old custom ISR(SERIAL1_RX_INTERRUPT) declared a function no vector
  * referenced, so no frame ever arrived - finding M1, fixed).
@@ -350,7 +353,9 @@ static void pollUart(void)
         char cmdType[32];
         int32_t value10 = 0;
         uint32_t expiresAt = 0;
-        if (protocolParseCommand(frame, commandId,
+        /* frame is "$3W,1,C,..." (the CRC scope includes the '$'): the
+         * parser wants the C field, which starts at offset 6 (bug C). */
+        if (protocolParseCommand(frame + 6, commandId,
                                  (int)sizeof(commandId), cmdType,
                                  (int)sizeof(cmdType), &value10,
                                  &expiresAt) == 0) {
