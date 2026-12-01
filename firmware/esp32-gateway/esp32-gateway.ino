@@ -8,9 +8,12 @@
  * (Arduino-ESP32 3.x / ESP-IDF 5.x).
  *
  * Hardware:
- *   - UART1 GPIO26 (RX) / GPIO25 (TX) wired to the Mega's Serial1
- *     (TX1 pin 18 / RX1 pin 19).  115200 8N1.
- *   - Do NOT use GPIOs 6-11 or 0, 2, 12, 15.
+ *   - UART1 GPIO16 (RX) / GPIO17 (TX) wired to the Mega's Serial1
+ *     (TX1 pin 18 / RX1 pin 19).  115200 8N1.  Mega TX1 -> 1k/2k
+ *     divider -> GPIO16; GPIO17 -> 330 ohm -> Mega RX1; GND shared only.
+ *   - Do NOT use GPIOs 6-11 or 0, 2, 12, 15.  A WROVER module cannot use
+ *     GPIO16/17 (PSRAM owns them): setup() refuses the link if PSRAM is
+ *     present.
  *
  * Software (blockers G1-G10 from docs/COMPILE-REPORT.md, all fixed):
  *   - G1: esp_task_wdt uses the IDF5 esp_task_wdt_config_t struct.
@@ -58,10 +61,10 @@
 
 #include "config.h"
 
-/* UART1 to the Mega: HardwareSerial(1) on RX=GPIO26 / TX=GPIO25.
+/* UART1 to the Mega: HardwareSerial(1) on RX=GPIO16 / TX=GPIO17.
  * Declared here so every helper uses the same instance.
- * (Proven hardware config: ESP32 RX=GPIO26 <- Mega TX1 pin18.
- *  ESP32 TX=GPIO25 -> Mega RX1 pin19.  115200 8N1.) */
+ * (Built wiring: ESP32 RX=GPIO16 <- 1k/2k divider <- Mega TX1 pin18.
+ *  ESP32 TX=GPIO17 -> 330 ohm -> Mega RX1 pin19.  115200 8N1.) */
 static HardwareSerial MegaLink(1);
 
 /* -----------------------------------------------------------------------
@@ -138,6 +141,10 @@ static int buildFrame(char *out, int outMax, const char *body)
     if (n < 0 || (int)(blen + n) >= outMax) return -1;
     return (int)(blen + n);
 }
+
+/* Gateway-side transmit sequence number (C and H frames share it, like
+ * the Mega's txSeq for T/H/A).  The Mega counts its own direction. */
+static uint16_t gwSeq = 0;
 
 /* -----------------------------------------------------------------------
  * Validated Mega telemetry (from T frames only)
@@ -384,11 +391,14 @@ static void sendCommandFrame(const char *commandId, const char *type,
                              float value, uint32_t expiresAt)
 {
     /* value in 0.1 units on the wire (integers only, Mega has no float
-     * parsing): temperature or speed * 10.  Expiry is epoch seconds. */
+     * parsing): temperature or speed * 10.  Expiry is epoch seconds.
+     * seq is the gateway's own per-direction counter (Mega counts its
+     * own frames separately), shared with the 1 Hz heartbeat. */
     char body[96];
     int n = snprintf(body, sizeof(body), "$3W,%d,C,%u,%s,%s,%.0f,%lu",
-                     PROTOCOL_VERSION, 0u, commandId, type,
-                     (double)(value * 10.0), (unsigned long)expiresAt);
+                     PROTOCOL_VERSION, (unsigned)(gwSeq & 0xFFu), commandId,
+                     type, (double)(value * 10.0),
+                     (unsigned long)expiresAt);
     if (n < 0 || n >= (int)sizeof(body)) {
         Serial.println("[CMD] frame overflow (bug)");
         return;
@@ -401,6 +411,30 @@ static void sendCommandFrame(const char *commandId, const char *type,
     }
     MegaLink.write((const uint8_t *)frame, (size_t)len);
     MegaLink.flush();          // wait until the bytes are on the wire (small)
+    gwSeq++;
+}
+
+/* -----------------------------------------------------------------------
+ * Heartbeat: one H frame to the Mega every 1000 ms, with or without Wi-Fi
+ * (docs/uart-protocol.md requires H at 1 Hz in BOTH directions; the Mega
+ * uses it for its link-loss policy and counts it in hbRx).  Non-blocking,
+ * millis()-timestamped, dropped only if the UART TX buffer has no room.
+ * ----------------------------------------------------------------------- */
+static void heartbeatPoll(void)
+{
+    static uint32_t lastHeartbeatMs = 0;
+    if (lastHeartbeatMs != 0 && millis() - lastHeartbeatMs < 1000UL) return;
+    lastHeartbeatMs = millis();
+
+    char body[32];
+    int bn = snprintf(body, sizeof(body), "$3W,%d,H,%u",
+                      PROTOCOL_VERSION, (unsigned)(gwSeq & 0xFFu));
+    if (bn <= 0 || bn >= (int)sizeof(body)) return;
+    char frame[64];
+    int n = buildFrame(frame, (int)sizeof(frame), body);
+    if (n <= 0) return;
+    MegaLink.write((const uint8_t *)frame, (size_t)n);
+    gwSeq++;
 }
 
 /* -----------------------------------------------------------------------
@@ -850,42 +884,123 @@ static void uartSummaryPoll(void)
  * knob (no -DTEST_MODE needed on the command line).  Set TEST_MODE to 0
  * for production builds.
  *
- * Mega-facing test keywords are limited to PONG, CRC_TEST, UART_TEST.
- * (COMMAND_TEST sends a real setpoint to the Mega and TELEMETRY_TEST is
- * a debug-only console print; neither is Mega-facing.)  Heater/motor
- * cannot be energized from this mode: it never sends a START and the
- * Mega keeps its own REMOTE-mode boot rules.
+ * Mega-facing test keywords: PONG, CRC_TEST, UART_TEST, STATS and
+ * SEND <start|stop|pause|resume|temp <C>|speed <steps/s>|fan <pct>>.
+ * SEND builds the SAME C frame as the MQTT path (sendCommandFrame), so
+ * the Mega re-validates it and answers with a real A frame; every SEND
+ * gets a unique id (t1, t2, ...) and expiresAt 0xFFFFFFFF.
+ *
+ * Heater/motor cannot be energized from this mode: the Mega's TEST_MODE
+ * keeps its heater drive and stepper hard-disabled, so a START here is
+ * validated and ACKed but moves nothing.
  * ----------------------------------------------------------------------- */
 #ifndef TEST_MODE
 #define TEST_MODE 1  /* bench default: set to 0 for production */
 #endif
 
 #if TEST_MODE
+static uint16_t testCmdCounter = 0;
+
+/* One C frame with a unique command id and no practical expiry (the Mega
+ * only rejects expiresAt == 0 as "expired"). */
+static void sendTestCommand(const char *type, bool hasValue, float value)
+{
+    char id[10];
+    testCmdCounter++;
+    snprintf(id, sizeof(id), "t%u", (unsigned)testCmdCounter);
+    sendCommandFrame(id, type, hasValue ? value : 0.0f, 4294967295UL);
+    if (hasValue) {
+        Serial.printf("TEST: sent %s value=%.1f id=%s\n",
+                      type, (double)value, id);
+    } else {
+        Serial.printf("TEST: sent %s id=%s\n", type, id);
+    }
+}
+
+/* STATS: UART totals plus the latest validated telemetry and its age. */
+static void printStats(void)
+{
+    Serial.printf("STATS frames=%u badCrc=%u malformed=%u\n",
+                  (unsigned)statUartFrames, (unsigned)statUartBadCrc,
+                  (unsigned)statUartMalformed);
+    if (!mega.valid) {
+        Serial.println("STATS telemetry=none (no valid T frame yet)");
+        return;
+    }
+    Serial.printf("STATS temp10=%ld setpoint=%ld duty=%ld state=%u "
+                  "steps=%ld fault=%u ageMs=%lu\n",
+                  (long)mega.temp10, (long)mega.setpoint,
+                  (long)mega.dutyPct, (unsigned)mega.state,
+                  (long)mega.stepsPerSec, (unsigned)mega.fault,
+                  (unsigned long)(millis() - mega.frameMs));
+}
+
+static void handleTestLine(char *line)
+{
+    if (line[0] == '\0') return;                 /* empty line: ignore */
+    if (strcmp(line, "PING") == 0) {
+        Serial.println("PONG");
+        return;
+    }
+    if (strcmp(line, "UART_TEST") == 0) {
+        char body[32];
+        snprintf(body, sizeof(body), "$3W,%d,H,%u", PROTOCOL_VERSION, 0u);
+        char f[64];
+        int n = buildFrame(f, (int)sizeof(f), body);
+        if (n > 0) {
+            MegaLink.write((const uint8_t *)f, n);
+            Serial.println("UART_TEST: H frame sent to Mega");
+        }
+        return;
+    }
+    if (strcmp(line, "CRC_TEST") == 0) {
+        Serial.printf("CRC_TEST %04X %04X %04X (expect FFFF A12B 29B1)\n",
+                      crc16((const uint8_t *)"", 0),
+                      crc16((const uint8_t *)"12345678", 8),
+                      crc16((const uint8_t *)"123456789", 9));
+        return;
+    }
+    if (strcmp(line, "STATS") == 0) {
+        printStats();
+        return;
+    }
+    if (strncmp(line, "SEND", 4) == 0 && (line[4] == ' ' || line[4] == '\0')) {
+        char k2[16] = {0};
+        char k3[24] = {0};
+        int n = sscanf(line + 4, "%15s %23s", k2, k3);
+        if (n >= 1 && strcmp(k2, "start") == 0) {
+            sendTestCommand("start", false, 0.0f);
+        } else if (n >= 1 && strcmp(k2, "stop") == 0) {
+            sendTestCommand("stop", false, 0.0f);
+        } else if (n >= 1 && strcmp(k2, "pause") == 0) {
+            sendTestCommand("pause", false, 0.0f);
+        } else if (n >= 1 && strcmp(k2, "resume") == 0) {
+            sendTestCommand("resume", false, 0.0f);
+        } else if (n >= 2 && strcmp(k2, "temp") == 0) {
+            sendTestCommand("setTargetTemperature", true, (float)atof(k3));
+        } else if (n >= 2 && strcmp(k2, "speed") == 0) {
+            sendTestCommand("setMotorSpeed", true, (float)atof(k3));
+        } else if (n >= 2 && strcmp(k2, "fan") == 0) {
+            sendTestCommand("setFan", true, (float)atof(k3));
+        } else {
+            Serial.println("TEST: usage: SEND start|stop|pause|resume|"
+                           "temp <C>|speed <steps/s>|fan <pct>");
+        }
+        return;
+    }
+    Serial.println("TEST: unknown keyword");
+}
+
 static void testModeTick(void)
 {
-    static char line[32];
+    static char line[96];        /* SEND <keyword> <value> lines fit */
     static uint8_t idx = 0;
     while (Serial.available() > 0) {
         char c = (char)Serial.read();
         if (c == '\n' || c == '\r') {
-            line[idx] = '\0'; idx = 0;
-            if (strcmp(line, "PING") == 0) {
-                Serial.println("PONG");
-            } else if (strcmp(line, "UART_TEST") == 0) {
-                char body[32];
-                snprintf(body, sizeof(body), "$3W,%d,H,%u", PROTOCOL_VERSION, 0u);
-                char f[64];
-                int n = buildFrame(f, (int)sizeof(f), body);
-                if (n > 0) {
-                    MegaLink.write((const uint8_t *)f, n);
-                    Serial.println("UART_TEST: H frame sent to Mega");
-                }
-            } else if (strcmp(line, "CRC_TEST") == 0) {
-                Serial.printf("CRC_TEST %04X %04X %04X (expect FFFF A12B 29B1)\n",
-                              crc16((const uint8_t *)"", 0),
-                              crc16((const uint8_t *)"12345678", 8),
-                              crc16((const uint8_t *)"123456789", 9));
-            }
+            line[idx] = '\0';
+            idx = 0;
+            handleTestLine(line);
         } else if (idx < sizeof(line) - 1) {
             line[idx++] = c;
         }
@@ -909,8 +1024,21 @@ void setup()
 
     buildTopics();
 
-    /* UART1 to the Mega. */
-    MegaLink.begin(UART_BAUD, SERIAL_8N1, UART_RX_PIN, UART_TX_PIN);
+    /* UART1 to the Mega.  WROVER guard: on a WROVER module the PSRAM owns
+     * GPIO16/17, which is exactly this UART pair, so the link cannot work.
+     * Report it loudly and do NOT start the UART (silent corruption is
+     * worse than a dead link). */
+    Serial.printf("[BOOT] chip=%s rev=%d flash=%lu psram=%u bytes\n",
+                  ESP.getChipModel(), (int)ESP.getChipRevision(),
+                  (unsigned long)ESP.getFlashChipSize(),
+                  (unsigned)ESP.getPsramSize());
+    if (psramFound()) {
+        Serial.println("[BOOT] STOP: PSRAM detected (WROVER-style module). "
+                       "GPIO16/17 belong to the PSRAM - UART1 NOT started."
+                       " Use a WROOM DevKit or retarget the pins.");
+    } else {
+        MegaLink.begin(UART_BAUD, SERIAL_8N1, UART_RX_PIN, UART_TX_PIN);
+    }
 
     /* Hardware watchdog (G1: IDF5 config struct).  Reconfigure-first (v2):
      * core 3.x already initialised the TWDT, so esp_task_wdt_init() here
@@ -979,6 +1107,7 @@ void loop()
     uartPoll();
     uartLinkPoll();
     uartSummaryPoll();
+    heartbeatPoll();          /* H frame to the Mega at 1 Hz, always */
     timePoll();
 
     /* Wi-Fi reconnect: timestamped, never blocks the loop. */

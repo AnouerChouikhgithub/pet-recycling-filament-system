@@ -4,8 +4,16 @@
  * THIS FIRMWARE TALKS TO A CONTROLLER THAT DRIVES A HEATER NEAR 245 C.
  * NOT HARDWARE-VERIFIED in this session: UNTESTED on hardware.
  *
- * UART1: GPIO26 (RX) = the Mega's Serial1 TX1 (pin 18); GPIO25 (TX) = the
- * Mega's Serial1 RX1 (pin 19).  Wired exactly as the proven bench link.
+ * UART1: GPIO16 (RX) = the Mega's Serial1 TX1 (pin 18) through a 1k/2k
+ * resistor divider (5 V -> 3.3 V); GPIO17 (TX) = the Mega's Serial1 RX1
+ * (pin 19) through a 330 ohm series resistor.  GND is shared (and ONLY
+ * GND: never tie the Mega 5 V rail to the ESP32 while both are on USB).
+ * The code follows the wiring that is actually built on the bench.
+ *
+ * GPIO16/17 are the classic DevKit UART2 pair.  On a WROVER module the
+ * PSRAM owns GPIO16/17, so a WROVER cannot use this wiring: the gateway
+ * checks psramFound() at boot and refuses to start UART1 if PSRAM is
+ * present.
  *
  * DO NOT use GPIOs 6-11 (strapping / flash cache) or GPIOs 0, 2, 12, 15.
  * GPIO0: boot strap select.  GPIO2: pull-up, must not conflict with flash.
@@ -38,8 +46,8 @@
 #define MQTT_PREFIX           "3awedlou"
 
 // UART
-#define UART_RX_PIN           26  // GPIO26 <- Mega TX1 pin 18
-#define UART_TX_PIN           25  // GPIO25 -> Mega RX1 pin 19
+#define UART_RX_PIN           16  // GPIO16 <- Mega TX1 pin 18 (1k/2k divider)
+#define UART_TX_PIN           17  // GPIO17 -> Mega RX1 pin 19 (330 ohm series)
 #define UART_BAUD             115200
 #define UART_RING_SIZE        128   // single definition (G8 fixed)
 
