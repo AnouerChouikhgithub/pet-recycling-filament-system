@@ -1,0 +1,621 @@
+/*
+ * test_main.cpp - HOST (PC) unit tests for the 3awedlou firmware.
+ *
+ * No hardware, no Arduino, no flashing: the real module sources
+ * (protocol.cpp, thermistor.cpp, safety.cpp, state_machine.cpp) are
+ * compiled for the PC against the shim in this folder.
+ *
+ * Covered: CRC, frame parsing, malformed/oversize frames, command
+ * validation, percent<->steps/s conversion, thermistor conversion
+ * (open/short/rail/plausible), the state machine and fault latching.
+ *
+ * Run: firmware/tests/host/run-host-tests.sh   (see BUILD-AND-TEST.md)
+ * Exit code 0 = every check passed.
+ */
+
+#include <cstdio>
+#include <cstring>
+#include <cmath>
+
+#include "Arduino.h"
+#include "config.h"          /* mega-controller/config.h */
+#include "protocol.h"
+#include "thermistor.h"
+#include "safety.h"
+#include "state_machine.h"
+#include "motor_speed.h"     /* esp32-gateway/motor_speed.h */
+
+/* --- link stub: state_machine.cpp calls stepperSetSpeed() ------------- */
+extern "C" void stepperSetSpeed(float stepsPerSec) { (void)stepsPerSec; }
+
+/* ======================================================================= */
+/* Arduino shim implementation                                            */
+/* ======================================================================= */
+
+unsigned long hostMillis = 0;
+int hostAnalogReadValue = 512;
+
+unsigned long millis(void) { return hostMillis; }
+unsigned long micros(void) { return hostMillis * 1000UL; }
+void delay(unsigned long ms) { hostMillis += ms; }
+
+void pinMode(uint8_t pin, uint8_t mode) { (void)pin; (void)mode; }
+void digitalWrite(uint8_t pin, uint8_t value) { (void)pin; (void)value; }
+int digitalRead(uint8_t pin) { (void)pin; return LOW; }
+void analogWrite(uint8_t pin, int value) { (void)pin; (void)value; }
+int analogRead(uint8_t pin) { (void)pin; return hostAnalogReadValue; }
+
+HostSerial Serial;
+HostSerial Serial1;
+
+int HostSerial::available(void) { return (int)(used_ - head_); }
+
+int HostSerial::read(void)
+{
+    if (head_ >= used_) return -1;
+    return (int)buf_[head_++];
+}
+
+size_t HostSerial::write(uint8_t b) { (void)b; return 1; }
+
+size_t HostSerial::write(const uint8_t *data, size_t len)
+{
+    (void)data;
+    return len;   /* host: nothing leaves the process */
+}
+
+void HostSerial::push(const char *text)
+{
+    size_t n = strlen(text);
+    for (size_t i = 0; i < n && used_ < sizeof(buf_); ++i) {
+        buf_[used_++] = (unsigned char)text[i];
+    }
+}
+
+void HostSerial::clear(void) { used_ = 0; head_ = 0; }
+
+/* ======================================================================= */
+/* tiny assertion framework                                               */
+/* ======================================================================= */
+
+static int gChecks = 0;
+static int gFailures = 0;
+static const char *gSection = "";
+
+static void section(const char *name)
+{
+    gSection = name;
+    printf("\n-- %s\n", name);
+}
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        ++gChecks;                                                           \
+        if (!(cond)) {                                                       \
+            ++gFailures;                                                     \
+            printf("   FAIL [%s] %s:%d: %s\n", gSection, __FILE__, __LINE__,  \
+                   #cond);                                                   \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_INT(actual, expected)                                          \
+    do {                                                                     \
+        ++gChecks;                                                           \
+        long a_ = (long)(actual), e_ = (long)(expected);                      \
+        if (a_ != e_) {                                                      \
+            ++gFailures;                                                     \
+            printf("   FAIL [%s] %s:%d: %s == %ld, expected %ld\n",           \
+                   gSection, __FILE__, __LINE__, #actual, a_, e_);            \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_NEAR(actual, expected, tol)                                    \
+    do {                                                                     \
+        ++gChecks;                                                           \
+        double a_ = (double)(actual), e_ = (double)(expected);                \
+        if (fabs(a_ - e_) > (double)(tol)) {                                  \
+            ++gFailures;                                                     \
+            printf("   FAIL [%s] %s:%d: %s == %.4f, expected %.4f (+-%.4f)\n",\
+                   gSection, __FILE__, __LINE__, #actual, a_, e_,             \
+                   (double)(tol));                                          \
+        }                                                                    \
+    } while (0)
+
+/* ======================================================================= */
+/* helpers                                                                */
+/* ======================================================================= */
+
+/* Build "<body>*<CRC>\r\n" (the CRC covers the body, '$' included). */
+static void makeFrame(char *out, size_t outMax, const char *body,
+                      bool corruptCrc)
+{
+    uint16_t crc = protocolCrc16((const uint8_t *)body, strlen(body));
+    if (corruptCrc) crc ^= 0x1234u;
+    snprintf(out, outMax, "%s*%04X\r\n", body, crc);
+}
+
+/* Independent inverse of the beta equation: ADC for a given temperature.
+ * Derives the value the firmware SHOULD produce, so the test does not
+ * reuse the firmware's own forward formula argument order by accident. */
+static int adcForTemp(float tempC)
+{
+    const double R0 = 100000.0;    /* NTC 100 k at 25 C */
+    const double B = 3950.0;
+    const double T0 = 298.15;
+    const double Rs = THERMISTOR_SERIES_OHMS;
+    double r = R0 * exp(B * (1.0 / ((double)tempC + 273.15) - 1.0 / T0));
+    /* divider: thermistor to VCC, Rs to GND -> adc = 1023 * Rs/(Rs+R) */
+    return (int)(1023.0 * Rs / (Rs + r) + 0.5);
+}
+
+/* ======================================================================= */
+/* 1. CRC-16/CCITT-FALSE                                                  */
+/* ======================================================================= */
+
+static void testCrc(void)
+{
+    section("CRC-16/CCITT-FALSE vectors (same table as crc16-check.ps1)");
+    CHECK_INT(protocolCrc16((const uint8_t *)"", 0), 0xFFFF);
+    CHECK_INT(protocolCrc16((const uint8_t *)"A", 1), 0xB915);
+    CHECK_INT(protocolCrc16((const uint8_t *)"12345678", 8), 0xA12B);
+    CHECK_INT(protocolCrc16((const uint8_t *)"123456789", 9), 0x29B1);
+    static const char *const kBody[] = {
+        "$3W",
+        "$3W,1,T,0,2450,245,20,3,500,0,0,1000",
+        "$3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295",
+        "$3W,1,H,0",
+    };
+    static const uint16_t kExpected[] = {0xEC4E, 0x2C6E, 0x9ED6, 0x7FE7};
+    for (unsigned i = 0; i < sizeof(kBody) / sizeof(kBody[0]); ++i) {
+        uint16_t got = protocolCrc16((const uint8_t *)kBody[i], strlen(kBody[i]));
+        if (got != kExpected[i]) {
+            printf("   FAIL crc(%s) = 0x%04X, expected 0x%04X\n", kBody[i],
+                   (unsigned)got, (unsigned)kExpected[i]);
+            ++gFailures;
+        }
+        ++gChecks;
+    }
+}
+
+/* ======================================================================= */
+/* 2. frame builders                                                      */
+/* ======================================================================= */
+
+static void testBuilders(void)
+{
+    section("frame builders (Mega -> ESP32)");
+    char buf[MAX_FRAME_BYTES];
+
+    const char *expect = "$3W,1,T,0,2450,245,20,3,500,0,0,1000*";
+    int n = protocolBuildTelemetry(buf, sizeof(buf), 0, 2450, 245, 20, 3,
+                                   500.0f, 0, 0, 1000UL);
+    CHECK(n > 0);
+    CHECK(strncmp(buf, expect, strlen(expect)) == 0);
+    CHECK(strcmp(buf + n - 2, "\r\n") == 0);
+    CHECK(n < MAX_FRAME_BYTES);
+
+    expect = "$3W,1,H,7*";
+    n = protocolBuildHeartbeat(buf, sizeof(buf), 7);
+    CHECK(n > 0);
+    CHECK(strncmp(buf, expect, strlen(expect)) == 0);
+
+    expect = "$3W,1,A,42,cmd-1,1,0*";
+    n = protocolBuildAck(buf, sizeof(buf), 42, "cmd-1", 1, 0);
+    CHECK(n > 0);
+    CHECK(strncmp(buf, expect, strlen(expect)) == 0);
+
+    /* too small a buffer must fail, never truncate a frame */
+    char tiny[16];
+    CHECK_INT(protocolBuildHeartbeat(tiny, sizeof(tiny), 0), -1);
+}
+
+/* ======================================================================= */
+/* 3. frame parsing                                                       */
+/* ======================================================================= */
+
+static void testParsing(void)
+{
+    section("frame parsing (ESP32 -> Mega)");
+    char frame[MAX_FRAME_BYTES];
+    char type = 0;
+
+    Serial1.clear();
+    makeFrame(frame, sizeof(frame), "$3W,1,C,1,cmd-1,setTargetTemperature,2450,4294967295", false);
+    Serial1.push(frame);
+
+    int r = protocolPoll(frame, MAX_FRAME_BYTES, &type);
+    CHECK_INT(r, 1);
+    CHECK_INT(type, 'C');
+    CHECK(strcmp(frame, "$3W,1,C,1,cmd-1,setTargetTemperature,2450,4294967295") == 0);
+
+    char id[PROTOCOL_COMMAND_ID_MAX + 1];
+    char cmdType[32];
+    int32_t value10 = 0;
+    uint32_t expiresAt = 0;
+    CHECK_INT(protocolParseCommand(frame + 6, id, sizeof(id), cmdType,
+                                   sizeof(cmdType), &value10, &expiresAt),
+              0);
+    CHECK(strcmp(id, "cmd-1") == 0);
+    CHECK(strcmp(cmdType, "setTargetTemperature") == 0);
+    CHECK_INT(value10, 2450);
+    CHECK_INT((long)expiresAt, 4294967295L);
+
+    /* heartbeat parses too */
+    Serial1.clear();
+    makeFrame(frame, sizeof(frame), "$3W,1,H,3", false);
+    Serial1.push(frame);
+    type = 0;
+    CHECK_INT(protocolPoll(frame, MAX_FRAME_BYTES, &type), 1);
+    CHECK_INT(type, 'H');
+}
+
+/* ======================================================================= */
+/* 4. malformed / oversize frames                                         */
+/* ======================================================================= */
+
+static void testMalformed(void)
+{
+    section("malformed and oversize frames are dropped, never accepted");
+    uint16_t frames0 = 0, bad0 = 0, framing0 = 0, over0 = 0;
+    uint16_t frames1 = 0, bad1 = 0, framing1 = 0, over1 = 0;
+    protocolCounters(&frames0, &bad0, &framing0, &over0);
+
+    char frame[MAX_FRAME_BYTES];
+    char type = 0;
+
+    /* (a) bad CRC -> -1, badCrc counter +1, nothing delivered */
+    Serial1.clear();
+    makeFrame(frame, sizeof(frame), "$3W,1,C,1,cmd-1,start,0,1", true);
+    Serial1.push(frame);
+    CHECK_INT(protocolPoll(frame, MAX_FRAME_BYTES, &type), -1);
+    protocolCounters(&frames1, &bad1, &framing1, &over1);
+    CHECK_INT(bad1 - bad0, 1);
+    CHECK_INT(frames1 - frames0, 0);
+
+    /* (b) no '*' terminator -> framing error, no frame */
+    Serial1.clear();
+    Serial1.push("$3W,1,C,1,cmd-1,start,0,1\r\n");
+    CHECK_INT(protocolPoll(frame, MAX_FRAME_BYTES, &type), 0);
+    protocolCounters(&frames1, &bad1, &framing1, &over1);
+    CHECK_INT(framing1 - framing0, 1);
+    CHECK_INT(bad1 - bad0, 1);
+
+    /* (c) noise between frames is ignored, then a good frame is accepted */
+    Serial1.clear();
+    Serial1.push("garbage\n");
+    makeFrame(frame, sizeof(frame), "$3W,1,H,1", false);
+    Serial1.push(frame);
+    type = 0;
+    CHECK_INT(protocolPoll(frame, MAX_FRAME_BYTES, &type), 1);
+    CHECK_INT(type, 'H');
+
+    /* (d) oversize line: counted as oversize, no frame, no overflow */
+    over0 = 0;
+    protocolCounters(&frames1, &bad1, &framing1, &over0);
+    Serial1.clear();
+    char big[256];
+    size_t pos = 0;
+    big[pos++] = '$';
+    for (int i = 0; i < 200; ++i) big[pos++] = 'A';
+    big[pos++] = '*'; big[pos++] = '0'; big[pos++] = '0';
+    big[pos++] = '0'; big[pos++] = '0'; big[pos++] = '\r';
+    big[pos++] = '\n';
+    big[pos] = '\0';
+    Serial1.push(big);
+    type = 0;
+    CHECK_INT(protocolPoll(frame, MAX_FRAME_BYTES, &type), 0);
+    protocolCounters(&frames1, &bad1, &framing1, &over1);
+    CHECK(over1 > over0);
+
+    /* (e) missing command fields are rejected by the parser */
+    char dummyId[8], dummyType[8];
+    int32_t dummyValue = 0;
+    uint32_t dummyExpiry = 0;
+    CHECK_INT(protocolParseCommand("C,1,cmd", dummyId, sizeof(dummyId),
+                                   dummyType, sizeof(dummyType), &dummyValue,
+                                   &dummyExpiry),
+              -1);
+}
+
+/* ======================================================================= */
+/* 5. percent <-> steps/s (shared contract)                               */
+/* ======================================================================= */
+
+static void testSpeedUnits(void)
+{
+    section("motor speed contract: percent <-> steps/s");
+    CHECK_NEAR(MOTOR_SPEED_STEPS_PER_PCT, 25.0f, 1e-6f);
+    CHECK_NEAR(motorPercentToSteps(100.0f), 2500.0f, 1e-3f);
+    CHECK_NEAR(motorPercentToSteps(50.0f), 1250.0f, 1e-3f);
+    CHECK_NEAR(motorPercentToSteps(1.0f), 25.0f, 1e-3f);
+    CHECK_NEAR(motorPercentToSteps(0.0f), 0.0f, 1e-6f);
+    CHECK_NEAR(motorPercentToSteps(-5.0f), 0.0f, 1e-6f);
+    CHECK_NEAR(motorPercentToSteps(250.0f), 2500.0f, 1e-3f);  /* clamped */
+
+    CHECK_INT(motorStepsToPercent(2500.0f), 100);
+    CHECK_INT(motorStepsToPercent(1250.0f), 50);
+    CHECK_INT(motorStepsToPercent(25.0f), 1);
+    CHECK_INT(motorStepsToPercent(0.0f), 0);
+    CHECK_INT(motorStepsToPercent(-10.0f), 0);
+    CHECK_INT(motorStepsToPercent(12.0f), 0);    /* 0.48 -> 0 */
+    CHECK_INT(motorStepsToPercent(13.0f), 1);    /* 0.52 -> 1 */
+    CHECK_INT(motorStepsToPercent(4999.0f), 100); /* clamped */
+
+    CHECK(motorSpeedPercentValid(100.0f));
+    CHECK(motorSpeedPercentValid(0.5f));
+    CHECK(!motorSpeedPercentValid(0.0f));   /* 0 % is an explicit rejection */
+    CHECK(!motorSpeedPercentValid(-1.0f));
+    CHECK(!motorSpeedPercentValid(100.5f));
+    CHECK(!motorSpeedPercentValid(NAN));
+}
+
+/* ======================================================================= */
+/* 6. thermistor                                                          */
+/* ======================================================================= */
+
+static void testThermistor(void)
+{
+    section("thermistor conversion (open / short / rail / plausible)");
+
+    /* ADC at either rail or beyond is not a temperature */
+    CHECK_NEAR(thermistorToCelsius(0), -273.15f, 0.01f);
+    CHECK_NEAR(thermistorToCelsius(1023), -273.15f, 0.01f);
+    CHECK_NEAR(thermistorToCelsius(1024), -273.15f, 0.01f);
+
+    /* readSensor(): rail guard rejects an open and a shorted probe */
+    hostAnalogReadValue = 1023;                 /* open (R -> inf) */
+    CHECK_NEAR(readSensor(), -273.15f, 0.01f);
+    hostAnalogReadValue = 0;                    /* shorted */
+    CHECK_NEAR(readSensor(), -273.15f, 0.01f);
+    hostAnalogReadValue = 1020;                 /* near top rail */
+    CHECK_NEAR(readSensor(), -273.15f, 0.01f);
+
+    /* divider round-trip at three real operating points: the ADC is
+     * derived from the independent inverse beta equation above, then the
+     * firmware must recover the temperature within 2 C. */
+    const float points[] = {25.0f, 100.0f, 245.0f};
+    for (float t : points) {
+        hostAnalogReadValue = adcForTemp(t);
+        CHECK_NEAR(readSensor(), t, 2.0f);
+    }
+
+    /* The 245 C operating point must stay clear of the top rail guard
+     * (ADC 1023 - ADC_RAILS_MARGIN), or a working probe would read as an
+     * open circuit. */
+    printf("   note: adc@25C=%d adc@100C=%d adc@245C=%d rail_guard=%d\n",
+           adcForTemp(25.0f), adcForTemp(100.0f), adcForTemp(245.0f),
+           ADC_MAX_VALID - ADC_RAILS_MARGIN);
+    CHECK(adcForTemp(245.0f) < ADC_MAX_VALID - ADC_RAILS_MARGIN);
+}
+
+/* ======================================================================= */
+/* 7. command validation (Mega side)                                      */
+/* ======================================================================= */
+
+static void testCommands(void)
+{
+    section("command validation");
+    safetyInit();
+    float target = 0.0f, steps = 0.0f;
+
+    /* unsupported + unknown + out of range are refused explicitly */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN, 500, 25.0f, true, &target, &steps),
+              NACK_UNSUPPORTED);
+    CHECK_INT(stateMachineApplyCommand("setFilamentDiameter", 175, 25.0f, true,
+                                       &target, &steps),
+              NACK_UNKNOWN_COMMAND);
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_TARGET_TEMP, 3000, 25.0f, true,
+                                       &target, &steps),
+              NACK_INVALID_VALUE);   /* 300 C */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_TARGET_TEMP, 100, 25.0f, true,
+                                       &target, &steps),
+              NACK_INVALID_VALUE);   /* 10 C */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_TARGET_TEMP, 2600, 25.0f, true,
+                                       &target, &steps),
+              NACK_INVALID_VALUE);   /* 260 C is at the hard limit */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_TARGET_TEMP, 2450, 25.0f, true,
+                                       &target, &steps),
+              NACK_OK);
+    CHECK_NEAR(target, 245.0f, 0.001f);
+    CHECK_NEAR(stateMachineTargetC(), 245.0f, 0.001f);
+
+    /* the Mega link stays in steps/s: 0 steps/s is refused, >cap clamps */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_MOTOR_SPEED, 0, 25.0f, true,
+                                       &target, &steps),
+              NACK_INVALID_VALUE);
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_MOTOR_SPEED, 100000, 25.0f, true,
+                                       &target, &steps),
+              NACK_OK);
+    CHECK_NEAR(steps, 2500.0f, 0.001f);
+    CHECK_NEAR(stateMachineMotorSpeed(), 2500.0f, 0.001f);
+
+    /* clear: refused with an implausible reading, accepted when safe */
+    CHECK_INT(stateMachineApplyCommand(CMD_CLEAR, 0, -273.15f, true, &target, &steps),
+              NACK_UNHEALTHY);
+    CHECK_INT(stateMachineApplyCommand(CMD_CLEAR, 0, 25.0f, true, &target, &steps),
+              NACK_OK);
+}
+
+/* ======================================================================= */
+/* 8. state machine                                                       */
+/* ======================================================================= */
+
+static void testStateMachine(void)
+{
+    section("state machine (REMOTE_CONTROLLED)");
+    safetyInit();
+    stateMachineSetOperationMode(OPERATION_MODE_REMOTE_CONTROLLED);
+    hostMillis = 1000;
+
+    float target = 0.0f, steps = 0.0f;
+
+    /* boot: IDLE, nothing heats by itself */
+    stateMachineStep(25.0f, false, false, hostMillis);
+    CHECK_INT(stateMachineGetState(), SM_IDLE);
+
+    /* start -> HEATING, then target reached -> READY -> RUNNING */
+    CHECK_INT(stateMachineApplyCommand(CMD_START, 0, 25.0f, true, &target, &steps),
+              NACK_OK);
+    CHECK_INT(stateMachineGetState(), SM_HEATING);
+    stateMachineStep(245.0f, true, true, hostMillis);
+    CHECK_INT(stateMachineGetState(), SM_READY);
+    stateMachineStep(245.0f, true, true, hostMillis);
+    CHECK_INT(stateMachineGetState(), SM_RUNNING);
+
+    /* pause / resume */
+    CHECK_INT(stateMachineApplyCommand(CMD_PAUSE, 0, 245.0f, true, &target, &steps),
+              NACK_OK);
+    CHECK_INT(stateMachineGetState(), SM_PAUSED);
+    CHECK_INT(stateMachineApplyCommand(CMD_PAUSE, 0, 245.0f, true, &target, &steps),
+              NACK_INVALID_STATE);
+    CHECK_INT(stateMachineApplyCommand(CMD_RESUME, 0, 245.0f, true, &target, &steps),
+              NACK_OK);
+    CHECK_INT(stateMachineGetState(), SM_RUNNING);
+
+    /* link loss (heartbeat stops) -> PAUSED, no safety latch involved */
+    linkHeartbeat();
+    hostMillis += (LINK_TIMEOUT_S * 1000UL) + 100UL;
+    stateMachineStep(245.0f, true, true, hostMillis);
+    CHECK_INT(stateMachineGetState(), SM_PAUSED);
+    CHECK(!safetyFaultActive());
+
+    /* stop -> COOLING -> IDLE below COOL_IDLE_C */
+    CHECK_INT(stateMachineApplyCommand(CMD_STOP, 0, 245.0f, true, &target, &steps),
+              NACK_OK);
+    CHECK_INT(stateMachineGetState(), SM_COOLING);
+    stateMachineStep(25.0f, false, false, hostMillis);
+    CHECK_INT(stateMachineGetState(), SM_IDLE);
+    CHECK_INT(stateMachineApplyCommand(CMD_STOP, 0, 25.0f, true, &target, &steps),
+              NACK_INVALID_STATE);
+}
+
+/* ======================================================================= */
+/* 9. fault latching                                                      */
+/* ======================================================================= */
+
+static void testFaults(void)
+{
+    section("fault latching and clearing");
+    safetyInit();
+    hostMillis = 5000;
+
+    /* (a) over-temperature latches, forces 0, and cannot be cleared hot */
+    bool heaterRequested = true;
+    checkOvertemp(OVERTEMP_FAULT_C, &heaterRequested);
+    CHECK(!heaterRequested);
+    CHECK(safetyFaultActive());
+    CHECK_INT(safetyFaultCode(), FAULT_OVERTEMP);
+    CHECK(safetyClearFaults(OVERTEMP_FAULT_C, 245.0f) != 0UL);  /* still hot */
+    CHECK_INT(safetyClearFaults(200.0f, 245.0f), 0);            /* cooled */
+
+    /* (b) sensor fault: open probe reading (-273.15) latches and survives
+     *     a clear attempt while the reading is still impossible */
+    safetyInit();
+    uint8_t counter = 0;
+    CHECK(!safetySensorFaultCheck(-273.15f, 245.0f, 25.0f, hostMillis, 0.0f,
+                                  &counter));
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+    CHECK(safetyClearFaults(-273.15f, 245.0f) != 0UL);
+    CHECK_INT(safetyClearFaults(25.0f, 245.0f), 0);
+
+    /* (c) sensor fault: implausible high reading */
+    safetyInit();
+    CHECK(!safetySensorFaultCheck(401.0f, 245.0f, 25.0f, hostMillis, 0.0f,
+                                  &counter));
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+
+    /* (d) sensor fault: 20 C/s rate-of-change guard */
+    safetyInit();
+    counter = 0;
+    hostMillis += 1000;   /* hostMillis is strictly increasing across tests */
+    CHECK(safetySensorFaultCheck(25.0f, 245.0f, 25.0f, hostMillis, 0.0f, &counter));
+    hostMillis += 1000;
+    CHECK(!safetySensorFaultCheck(60.0f, 245.0f, 25.0f, hostMillis, 0.0f, &counter));
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+
+    /* (e) heater no-rise: full duty for NO_RISE_SEC with no rise latches */
+    safetyInit();
+    hostMillis += 1000;
+    const uint32_t noRiseBase = hostMillis;
+    float t = 30.0f;
+    for (uint32_t k = 0; k <= NO_RISE_SEC * 1000UL; k += CTRL_LOOP_MS) {
+        hostMillis = noRiseBase + k;
+        checkNoRise(t, t, true, 255, hostMillis);  /* flat: rise 0 < min rise */
+    }
+    CHECK_INT(safetyFaultCode(), FAULT_HEATER_NO_RISE);
+
+    /* (f) thermal runaway: above setpoint + margin for RUNAWAY_SEC */
+    safetyInit();
+    hostMillis += 1000;
+    const uint32_t runawayBase = hostMillis;
+    for (uint32_t k = 0; k <= RUNAWAY_SEC * 1000UL + CTRL_LOOP_MS;
+         k += CTRL_LOOP_MS) {
+        hostMillis = runawayBase + k;
+        bool req = true;
+        checkRunaway(245.0f + RUNAWAY_MARGIN_C + 1.0f, 245.0f, hostMillis, &req);
+    }
+    CHECK_INT(safetyFaultCode(), FAULT_THERMAL_RUNAWAY);
+
+    /* (g) a latched fault is visible as a mask, and hardware outputs are
+     *     gated by safetyFaultActive() (the control path checks this) */
+    CHECK(safetyFaultMask() != 0UL);
+    CHECK(!safetyHealthy());
+}
+
+/* ======================================================================= */
+/* 10. known limitation: a floating ADC pin looks like a hot sensor       */
+/* ======================================================================= */
+
+static void testFloatingInput(void)
+{
+    section("known gap: floating A7 produces a plausible temperature");
+    safetyInit();
+    /* A floating pin sits mid-scale (roughly 450..650 counts here).  With
+     * the 4700 ohm divider that converts to ~100..135 C, i.e. INSIDE the
+     * plausibility window, so no sensor fault is raised.  This check
+     * documents today's behaviour (see the safety review in
+     * firmware/docs/safety-analysis.md); it is a regression witness, not
+     * an endorsement. */
+    hostMillis += 1000;          /* never rewind: the guards are millis-based */
+    hostAnalogReadValue = 550;
+    float t = readSensor();
+    CHECK(t > 80.0f && t < 200.0f);
+    uint8_t counter = 0;
+    /* Seed the 1 s rate-check window at this reading, then clear latches:
+     * from here the reading is STEADY, which is the case this gap is about
+     * (the rate guard compares samples one window apart). */
+    (void)safetySensorFaultCheck(t, 245.0f, t, hostMillis, 0.0f, &counter);
+    safetyInit();
+    hostMillis += 1000;
+    bool ok = safetySensorFaultCheck(t, 245.0f, t, hostMillis, 0.0f, &counter);
+    CHECK(ok);                        /* NOT detected: the gap */
+    CHECK(!safetyFaultActive());
+    printf("   note: floating A7 (%d counts) reads %.1f C and is accepted\n",
+           hostAnalogReadValue, (double)t);
+}
+
+/* ======================================================================= */
+
+int main(void)
+{
+    printf("=== 3awedlou firmware host tests (PC, no hardware) ===\n");
+
+    testCrc();
+    testBuilders();
+    testParsing();
+    testMalformed();
+    testSpeedUnits();
+    testThermistor();
+    testCommands();
+    testStateMachine();
+    testFaults();
+    testFloatingInput();
+
+    printf("\n=== %d checks, %d failure(s) ===\n", gChecks, gFailures);
+    if (gFailures != 0) {
+        printf("RESULT: FAIL\n");
+        return 1;
+    }
+    printf("RESULT: PASS\n");
+    return 0;
+}

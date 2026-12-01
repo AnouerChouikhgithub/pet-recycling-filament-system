@@ -104,6 +104,24 @@ timeout is 4 s, fed after every control cycle).
 10. ONLY THEN commands (setTargetTemperature first).
 11. ONLY AFTER command tests: actuators, on a dummy load, supervised.
 
+## Host unit tests (PC only, no board, no Arduino core)
+
+The real module sources (`protocol.cpp`, `thermistor.cpp`, `safety.cpp`,
+`state_machine.cpp`) plus `esp32-gateway/motor_speed.h` are compiled for the
+PC against the tiny shim in `firmware/tests/host/Arduino.h`.  They cover CRC,
+frame builders/parsing, malformed and oversize frames, command validation,
+percent<->steps/s conversion, thermistor conversion (open/short/rail and the
+divider round-trip) and the state machine with fault latching.
+
+```bat
+firmware\tests\host\run-host-tests.sh
+```
+
+The script uses `g++`/`clang++` when one is on PATH.  If not, it runs the same
+suite inside Docker (`HOST_TEST_IMAGE`, default `php:8.3-cli`, which ships
+g++); that is how it was last run on this PC.  Exit code 0 = every check
+passed.  Build output goes to a temp directory, never into the repo.
+
 ## Automated UART link test (used 2026-12-01)
 
 ```bat
