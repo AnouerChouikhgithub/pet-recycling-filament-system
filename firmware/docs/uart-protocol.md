@@ -117,7 +117,7 @@ are refused explicitly - never silently accepted.
 | `stop` | none | heater + motor off (SM_COOLING) | NACK_INVALID_STATE if already IDLE/COOLING |
 | `setTargetTemperature` | deg C, [20, 260] | PID target (slew-ramped) | NACK_INVALID_VALUE out of range |
 | `setMotorSpeed` | PERCENT (0, 100] at the gateway -> steps/s (0, 2500] on this link | stepper rate (live update, clamped) | NACK_INVALID_VALUE out of range; 0 % rejected by the gateway before forwarding (reason 3) |
-| `setFan` | % [0,100] | NOT SUPPORTED - fans are always-on hardware | NACK_UNSUPPORTED (always) |
+| `setFan` | % [0,100] | requested fan speed (L298N, both fans); applied only while IDLE and cold, otherwise forced to 100 % (hotend fan safety floor, see fan.cpp) | NACK_INVALID_VALUE out of range; accepted does not mean applied |
 
 - Unknown type -> NACK_UNKNOWN_COMMAND.  Malformed fields -> NACK_BAD_FORMAT.
 - expiresAt == 0 -> NACK_EXPIRED (the ESP32 enforces real expiry with its

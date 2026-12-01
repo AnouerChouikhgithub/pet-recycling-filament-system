@@ -52,7 +52,7 @@ unticked box is NOT a pass.
 - [ ] Mega `COUNTERS`: `hbRx` grows ~+10 per 10 s, `badCrc=0`.
 - [ ] ESP32 `STATS`: `temp10`/`setpoint` update, `ageMs` < 2000.
 - [ ] `SEND temp 245` -> `accepted=1 reason=0`; `SEND temp 300` -> `reason=3`;
-      `SEND fan 50` -> `reason=1`.
+      `SEND fan 50` -> `accepted=1 reason=0` (fan command, see fan.cpp).
 - [ ] Speed contract: `SEND speed 50` -> the Mega's **periodic debug line**
       (printed every control loop, `state=.. temp=.. duty=.. steps=.. fault=..`)
       shows `steps=1250` (50 % x 25).  `COUNTERS` does NOT carry the speed: it

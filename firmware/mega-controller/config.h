@@ -175,6 +175,25 @@
 // --- Heater ---------------------------------------------------------------
 #define MAX_HEATER_DUTY      255   // 0..255, a duty cap, NOT a temperature limit
 
+// --- Fans (L298N) ---------------------------------------------------------
+// Both fans follow one speed.  ENA/ENB MUST be on PWM pins (on the Mega:
+// 2-13 and 44-46).  Pins 44/45 are Timer5 outputs: they are free only
+// while the stepper uses Timer3 (STEPTIMER_T3, the default), see the
+// guard below.  The IN pins are plain digital pins.  Fan speed is 0 only
+// while idle and cold; the rest of the time fan.cpp forces 100 % (hotend
+// fan safety).
+#define FAN_A_EN_PIN         44    // L298N ENA  (Timer5 PWM; remove the ENA jumper)
+#define FAN_A_IN1_PIN        30    // L298N IN1
+#define FAN_A_IN2_PIN        28    // L298N IN2
+#define FAN_B_EN_PIN         45    // L298N ENB  (Timer5 PWM; remove the ENB jumper)
+#define FAN_B_IN3_PIN        26    // L298N IN3
+#define FAN_B_IN4_PIN        24    // L298N IN4
+#define FAN_FORCE_ABOVE_C    50.0f // deg C: at or above this, fans are 100 %
+#define FAN_MIN_RUN_PCT      20.0f // lowest non-zero speed (below it fans stall)
+#if STEPTIMER_T5
+#error "config.h: fan PWM on pins 44/45 uses Timer5; keep STEPTIMER_T5 0 (stepper on Timer3) or move the fan EN pins"
+#endif
+
 // --- Simulation -----------------------------------------------------------
 #define SIM_SENSOR           0     // 1: replace thermistor with a simulated curve
 

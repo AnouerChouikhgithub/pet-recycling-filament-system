@@ -240,8 +240,12 @@ document** - read that file first.
   verified; never rewire while powered.
 - **Hardware protection is a recommendation, not implemented:** add a thermal
   fuse / thermal cutoff on the heater supply, independent of software.
-- Fans are hard-wired to 12 V and always on (the hotend fan is a safety
-  dependency); `setFan` is rejected with `NACK_UNSUPPORTED`.
+- Fans run through an L298N (ENA=44, IN1=30, IN2=28, ENB=45, IN3=26, IN4=24;
+  ENA/ENB must be PWM pins and the L298N jumpers removed).  They default to
+  100 %.  `setFan` is honoured only while the machine is IDLE and cold; in
+  any other state, on a fault, with a bad sensor or at 50 C and above, the
+  fans are forced to 100 % (the hotend fan is a safety dependency).
+  UNTESTED on hardware.
 - The ESP32 never switches machine outputs; it only relays validated requests.
   Safety never depends on the link.
 - PTFE-lined throats degrade above ~240-260 C: confirm the throat material

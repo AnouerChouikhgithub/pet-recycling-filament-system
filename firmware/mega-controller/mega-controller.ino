@@ -68,6 +68,7 @@
 #include "pid.h"
 #include "heater.h"
 #include "stepper.h"
+#include "fan.h"
 #include "protocol.h"
 #include "watchdog.h"
 
@@ -195,8 +196,7 @@ static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk,
 #endif /* TEST_MODE */
 }
 
-/* Motor control: cold-extrusion interlock only (fans are always-on, not
- * firmware-controlled).  Stops the motor unless the state is SM_RUNNING
+/* Motor control: cold-extrusion interlock only (fans: see fan.cpp).  Stops the motor unless the state is SM_RUNNING
  * or SM_READY (motor engages at the window edge in both), safety is OK
  * and the temperature is inside the window.  TEST_MODE: never runs. */
 static void controlMotor(uint8_t state, float temp, bool safetyOk, float setpoint)
@@ -271,6 +271,10 @@ static void stepControl(uint32_t nowMs)
     /* 9) Motor control (cold-extrusion interlock). */
     controlMotor(smState, temperature, safetyOk, setpoint);
 
+    /* 9b) Fans: requested speed only while idle and cold; otherwise 100 %. */
+    (void)fanApply(smState == SM_IDLE, temperature, sensorOk,
+                   !safetyHealthy());
+
     /* 10) State machine step (also applies the remote link-loss policy). */
     stateMachineStep(temperature, heaterRequested,
                      temperature >= (setpoint - MOTOR_WINDOW_C), nowMs);
@@ -340,6 +344,9 @@ static void handleCommand(const char *commandId, const char *type,
         }
         if (newSpeed > 0.0f) {
             stepperSetSpeed(newSpeed);       // clamped in stepper.cpp
+        }
+        if (strcmp(type, CMD_SET_FAN) == 0) {
+            (void)fanSetRequested((float)value10 / 10.0f);  // validated above
         }
     } else if (strcmp(type, CMD_SET_TARGET_TEMP) == 0) {
         /* rejected setpoint: keep the old one (no state change) */
@@ -512,6 +519,7 @@ void setup()
 
     safetyInit();
     stepperInit();
+    fanInit();     // boot: fans at 100 % (hotend fan is a safety dependency)
     stateMachineSetOperationMode(operationMode);
     pidInit(&pid, stateMachineTargetC(), operationMode);
 
@@ -553,9 +561,10 @@ void loop()
          * printf has no float support, so %f would print garbage. */
         int32_t temp10 = (int32_t)(temperature * 10.0f);
         int32_t duty10 = (int32_t)(heaterDutyLast * 10.0f);
-        debugPrint("state=%d temp=%d dC duty=%d dP steps=%d fault=%d\n",
+        debugPrint("state=%d temp=%d dC duty=%d dP steps=%d fault=%d fan=%d\n",
                    (int)stateMachineGetState(), (int)temp10, (int)duty10,
-                   (int)stepperStepsPerSec(), (int)safetyFaultCode());
+                   (int)stepperStepsPerSec(), (int)safetyFaultCode(),
+                   (int)fanAppliedPercent());
     }
 
     /* Frames out to the ESP32 (1 Hz each; dropped instead of blocking). */

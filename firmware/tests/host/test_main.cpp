@@ -23,6 +23,7 @@
 #include "thermistor.h"
 #include "safety.h"
 #include "state_machine.h"
+#include "fan.h"
 #include "motor_speed.h"     /* esp32-gateway/motor_speed.h */
 
 /* --- link stub: state_machine.cpp calls stepperSetSpeed() ------------- */
@@ -400,7 +401,13 @@ static void testCommands(void)
 
     /* unsupported + unknown + out of range are refused explicitly */
     CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN, 500, 25.0f, true, &target, &steps),
-              NACK_UNSUPPORTED);
+              NACK_OK);              /* 50 % */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN, 1000, 25.0f, true, &target, &steps),
+              NACK_OK);              /* 100 % */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN, 1001, 25.0f, true, &target, &steps),
+              NACK_INVALID_VALUE);
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN, -1, 25.0f, true, &target, &steps),
+              NACK_INVALID_VALUE);
     CHECK_INT(stateMachineApplyCommand("setFilamentDiameter", 175, 25.0f, true,
                                        &target, &steps),
               NACK_UNKNOWN_COMMAND);
@@ -700,6 +707,37 @@ static void testFloatingInput(void)
 }
 
 /* ======================================================================= */
+/* 8. fan policy: the hotend fan can never be switched off when it matters */
+/* ======================================================================= */
+
+static void testFan(void)
+{
+    section("fan policy (L298N, hotend-fan safety floor)");
+    const float nan = __builtin_nanf("");
+    /* idle, cold, healthy: the request is honoured */
+    CHECK_NEAR(fanPolicyPercent(0.0f,  true, 25.0f, true, false), 0.0f, 0.001f);
+    CHECK_NEAR(fanPolicyPercent(60.0f, true, 25.0f, true, false), 60.0f, 0.001f);
+    CHECK_NEAR(fanPolicyPercent(5.0f,  true, 25.0f, true, false), FAN_MIN_RUN_PCT, 0.001f);
+    CHECK_NEAR(fanPolicyPercent(100.0f, true, 25.0f, true, false), 100.0f, 0.001f);
+    /* every unsafe condition forces 100 %, whatever was requested */
+    CHECK_NEAR(fanPolicyPercent(0.0f, false, 25.0f, true, false), 100.0f, 0.001f);  /* running */
+    CHECK_NEAR(fanPolicyPercent(0.0f, true, 25.0f, true, true), 100.0f, 0.001f);    /* fault */
+    CHECK_NEAR(fanPolicyPercent(0.0f, true, 25.0f, false, false), 100.0f, 0.001f);  /* bad sensor */
+    CHECK_NEAR(fanPolicyPercent(0.0f, true, FAN_FORCE_ABOVE_C, true, false), 100.0f, 0.001f);
+    CHECK_NEAR(fanPolicyPercent(0.0f, true, 120.3f, true, false), 100.0f, 0.001f);  /* floating A7 */
+    CHECK_NEAR(fanPolicyPercent(0.0f, true, nan, true, false), 100.0f, 0.001f);
+    /* module state: boot is 100 %, range is validated */
+    fanInit();
+    CHECK_NEAR(fanAppliedPercent(), 100.0f, 0.001f);
+    CHECK(!fanSetRequested(101.0f));
+    CHECK(!fanSetRequested(-0.5f));
+    CHECK(fanSetRequested(40.0f));
+    CHECK_NEAR(fanApply(true, 25.0f, true, false), 40.0f, 0.001f);
+    CHECK_NEAR(fanApply(false, 25.0f, true, false), 100.0f, 0.001f);
+    CHECK_NEAR(fanApply(true, 25.0f, true, false), 40.0f, 0.001f);   /* back to idle */
+}
+
+/* ======================================================================= */
 
 int main(void)
 {
@@ -716,6 +754,7 @@ int main(void)
     testFaults();
     testColdStartGate();
     testFloatingInput();
+    testFan();
 
     printf("\n=== %d checks, %d failure(s) ===\n", gChecks, gFailures);
     if (gFailures != 0) {

@@ -24,13 +24,16 @@ implemented unless stated otherwise.
 ## Hotend fan safety dependency (CONFIRMED by owner)
 
 The two DC motors on the 12 V rail are cooling fans (one is the hotend
-heatsink fan).  They are ALWAYS ON, wired straight to 12 V, and are NOT
-firmware-controlled.  Any command about fans gets NACK_UNSUPPORTED.
+heatsink fan).  They are driven by an L298N (fan.cpp, UNTESTED on
+hardware).  They start at 100 % on boot, and `setFan` only takes effect
+while the machine is IDLE and below FAN_FORCE_ABOVE_C.
 
 **The hotend fan is a safety dependency**: if it fails, heat creep can
-destroy the heater.  A future fan driver (L298N or MOSFET, NOT implemented
-now) must run the hotend fan at full speed whenever the heater is on or in
-FAULT.  This is a TODO for a future revision.
+destroy the heater.  The firmware forces 100 % whenever the state is not
+IDLE, a fault is latched, the sensor is invalid, or the temperature is at
+or above FAN_FORCE_ABOVE_C.  It does NOT detect a stopped or unplugged fan
+(no tach or current sensing), and a Mega reset leaves the L298N inputs
+floating unless pull resistors are fitted (see the wiring notes).
 
 ## State transition table
 

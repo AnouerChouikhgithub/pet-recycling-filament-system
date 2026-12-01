@@ -157,7 +157,7 @@ which pulses EN with IO0 high and prints the boot log.
 - Mega -> ESP32 telemetry arrives with `ageMs` well under 2000.
 - ESP32 -> Mega heartbeat: `hbRx` +10 per 10 s, `badCrc +0`.
 - Commands: 245 C -> `accepted=1 reason=0`; 300 C -> `reason=3`;
-  `setFan` -> `reason=1`; `start`/`stop` -> `accepted=1 reason=0`.
+  `setFan` -> `reason=1` (superseded: now accepted, see fan.cpp); `start`/`stop` -> `accepted=1 reason=0`.
 - 10 minute soak: 1204 ESP32 frames, `badCrc +0`, `malformed +0`, no
   reboot on either board, no link fault.
 - Link loss: pulling the GPIO16 wire raises

@@ -76,7 +76,7 @@ bool linkLostActive(void);  // true while the ESP32 heartbeat is overdue
 
 /* --- remote command application -------------------------------------------
  * Validate + apply one command.  Returns a NACK_* reason code (0 = OK).
- * Unsupported commands (setFan) return NACK_UNSUPPORTED; values are
+ * Unknown commands return NACK_UNKNOWN_COMMAND; values are
  * validated against config.h limits; FAULT state refuses energy-adding
  * commands.  "clear" explicitly asks the safety layer to open its
  * latches (safetyClearFaults) while the temperature is safe; it is the
