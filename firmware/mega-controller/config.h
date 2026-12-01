@@ -144,7 +144,6 @@
 #define MAX_STEPS_PER_SEC   2500.0f  // absolute speed cap (steps / s)
 #define MIN_STEPS_PER_SEC      5.0f  // smallest commanded rate (steps / s);
                                     // below this the timer clock is stopped
-#define STEP_ACCEL_RATE     0.0f     // steps/s^2 added per control loop
 #define TIMER_PRESCALER     256UL    // stepper timer prescaler (CS bits /256)
 // Smallest legal compare value: derived from F_CPU, prescaler and the max
 // step rate.  The ISR toggles STEP on every compare match, so one full step

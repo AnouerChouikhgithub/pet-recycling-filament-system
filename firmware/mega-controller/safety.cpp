@@ -320,16 +320,3 @@ FaultCode safetyFaultCode(void)
     }
     return FAULT_NONE;
 }
-
-bool safetySafeForRun(void)
-{
-    FaultCode fc = safetyFaultCode();
-    return (fc != FAULT_OVERTEMP && fc != FAULT_SENSOR &&
-            fc != FAULT_HEATER_NO_RISE && fc != FAULT_THERMAL_RUNAWAY &&
-            fc != FAULT_WATCHDOG);
-}
-
-bool safetyMotorAllowed(float temperature, float setpoint)
-{
-    return temperature >= (setpoint - MOTOR_WINDOW_C);
-}

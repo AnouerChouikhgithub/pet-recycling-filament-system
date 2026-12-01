@@ -40,7 +40,6 @@ typedef struct {
     uint8_t ms1, ms2, ms3;
     float maxStepsPerSec;       // clamp (<= MAX_STEPS_PER_SEC)
     float currentStepsPerSec;   // commanded rate (0 = stopped)
-    float accelRate;
     bool running;
 } Stepper;
 
@@ -212,7 +211,6 @@ void stepperInit(void)
     stepper.dir = 1;
     stepper.maxStepsPerSec = MAX_STEPS_PER_SEC;
     stepper.currentStepsPerSec = 0.0f;      // stopped until commanded
-    stepper.accelRate = STEP_ACCEL_RATE;
     stepper.running = false;
     stepper.ocrTicks = 0;
     pinMode(DIR_PIN, OUTPUT);
@@ -257,18 +255,6 @@ void stepperSetSpeed(float stepsPerSec)
     }
 }
 
-void stepperSetMaxSpeed(float maxStepsPerSec)
-{
-    if (maxStepsPerSec <= 0.0f) return;
-    if (maxStepsPerSec > MAX_STEPS_PER_SEC) maxStepsPerSec = MAX_STEPS_PER_SEC;
-    stepper.maxStepsPerSec = maxStepsPerSec;
-    /* Re-clamp a running rate. */
-    if (stepper.running && stepper.currentStepsPerSec > stepper.maxStepsPerSec) {
-        stepperApplySpeed(&stepper, stepper.maxStepsPerSec);
-    }
-}
-
-void stepperSetAcceleration(float accelStepsPerSecPerLoop) { stepper.accelRate = accelStepsPerSecPerLoop; }
 void stepperSetMicrostepping(int mode) { setMicrostepping(mode); }
 
 /* Measured rate: steps counted by the ISR over the last interval. */

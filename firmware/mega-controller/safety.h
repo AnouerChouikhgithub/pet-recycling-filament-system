@@ -42,8 +42,6 @@ void safetyInit(void);
 bool safetyFaultActive(void);
 uint32_t safetyFaultMask(void);          /* all latched faults as bits */
 FaultCode safetyFaultCode(void);         /* highest-severity latched fault */
-bool safetySafeForRun(void);
-bool safetyMotorAllowed(float temperature, float setpoint);
 
 /* Explicit fault clear, callable ONLY from the state machine on a CLEAR
  * command while the temperature is safe.  Each fault clears only if its

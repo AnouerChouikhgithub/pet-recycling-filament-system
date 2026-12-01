@@ -16,8 +16,6 @@ void stepperInit(void);
 void stepperStart(void);
 void stepperStop(void);
 void stepperSetSpeed(float stepsPerSec);   // runtime rate change (0 = stop)
-void stepperSetMaxSpeed(float maxStepsPerSec);
-void stepperSetAcceleration(float accelStepsPerSecPerLoop);
 void stepperSetMicrostepping(int mode);
 void stepperSetDirection(int8_t dir);   // +1 = forward (legacy HIGH)
 float stepperStepsPerSec(void);
