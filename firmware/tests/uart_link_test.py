@@ -229,13 +229,13 @@ def send_and_ack(esp, keyword):
     return cmd_id, int(m.group(1)), int(m.group(2)), [sent[0], line]
 
 
-def test_link_loss(esp, mega):
-    """Record 45 s and expect LINK FAULT, then frames resuming."""
+def test_link_loss(esp, mega, seconds=45):
+    """Record for `seconds` and expect LINK FAULT, then frames resuming."""
     r = Result(9, "link loss (unplug GPIO16)")
     print("TEST 9: unplug the GPIO16 wire NOW, keep it out ~10 s, reconnect.")
-    print("         recording 45 s ...", flush=True)
+    print("         recording %d s ..." % seconds, flush=True)
     start_esp = esp.mark()
-    time.sleep(45)
+    time.sleep(seconds)
     fault = wait_for(esp, r"LINK FAULT: no frames from Mega", 1.0, start_esp)
     restored = None
     for _t, text in esp.since(start_esp):
@@ -298,6 +298,8 @@ def main(argv=None):
     ap.add_argument("--skip-9", action="store_true", help="skip TEST 9")
     ap.add_argument("--link-loss", action="store_true",
                     help="run ONLY TEST 9 (unplug GPIO16 for 10 s)")
+    ap.add_argument("--link-loss-seconds", type=int, default=45,
+                    help="TEST 9 recording window (default 45 s)")
     args = ap.parse_args(argv)
 
     os.makedirs(LOG_DIR, exist_ok=True)
@@ -331,7 +333,7 @@ def main(argv=None):
                     side, "STATS" if side == "esp" else "COUNTERS"))
 
         if args.link_loss:
-            results.append(test_link_loss(esp, mega))
+            results.append(test_link_loss(esp, mega, args.link_loss_seconds))
             return report(results, mega, esp, stamp)
 
         # ---------------- TEST 1: CRC vectors on both boards ----------------
@@ -489,7 +491,7 @@ def main(argv=None):
             print("  (Heater and stepper power must already be disconnected.)")
             answer = input("  Ready? type y then Enter to start the 45 s window: ")
             if answer.strip().lower().startswith("y"):
-                results.append(test_link_loss(esp, mega))
+                results.append(test_link_loss(esp, mega, args.link_loss_seconds))
             else:
                 r = Result(9, "link loss (unplug GPIO16)")
                 r.evidence = "user declined"
