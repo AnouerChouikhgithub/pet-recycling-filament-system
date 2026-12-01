@@ -52,6 +52,14 @@ class Reader(threading.Thread):
         self.port = port
         self.baud = baud
         self.ser = serial.Serial(port, baud, timeout=0.1, write_timeout=2)
+        # pyserial asserts DTR/RTS when it opens a port.  On these DevKit
+        # boards EN and IO0 hang off those lines, so an asserted RTS holds
+        # the chip in reset (and DTR low holds IO0 low = download mode).
+        # Release both so the sketch actually runs, then clear stale bytes.
+        self.ser.dtr = False
+        self.ser.rts = False
+        time.sleep(0.1)
+        self.ser.reset_input_buffer()
         self.lines = []                     # (monotonic seconds, text)
         self.lock = threading.Lock()
         self.stop_evt = threading.Event()
