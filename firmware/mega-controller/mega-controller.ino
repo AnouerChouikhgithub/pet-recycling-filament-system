@@ -230,6 +230,16 @@ static void stepControl(uint32_t nowMs)
                                            previousTemperature, nowMs,
                                            heaterDutyLast, &sensorFaultCounter);
 
+    /* 2b) Cold-start plausibility gate (boot + before any start).  A
+     * floating/disconnected probe reads ~85-125 C, which is plausible to
+     * every check above, so a cold machine must read below
+     * COLD_START_MAX_C for the first cycles after boot.  An impossible
+     * (open/railed) reading latches FAULT_SENSOR here; a warm-but-
+     * plausible one only leaves the gate unsatisfied (refused start, no
+     * fault).  Additive: it replaces no check.  It runs before safetyOk
+     * below, so a latch it raises is in force in this same cycle. */
+    safetyColdStartGate(temperature);
+
     /* 3) Safety gate: the state machine never runs if safety is not OK. */
     bool safetyOk = safetyHealthy() && sensorOk;
 
@@ -253,7 +263,8 @@ static void stepControl(uint32_t nowMs)
      * (boot rule: nothing heats or moves by itself in REMOTE mode). */
     uint8_t smState = stateMachineGetState();
     bool heatEnabled = (smState == SM_HEATING || smState == SM_READY ||
-                        smState == SM_RUNNING || smState == SM_PAUSED);
+                        smState == SM_RUNNING || smState == SM_PAUSED) &&
+                       safetyColdStartOk();   /* cold proof, LOCAL mode too */
     heaterDutyLast = controlHeater(&pid, temperature, nowMs, sensorOk,
                                    heatEnabled);
 
@@ -314,7 +325,11 @@ static void handleCommand(const char *commandId, const char *type,
                           int32_t value10)
 {
     float newTarget = 0.0f, newSpeed = 0.0f;
-    bool safetyOk = safetyHealthy() && sensorValid(temperature);
+    /* The cold-start gate is part of the start gate: START/RESUME are
+     * refused (NACK_UNHEALTHY) until the probe has read cold since boot
+     * or since the last clear of FAULT_SENSOR. */
+    bool safetyOk = safetyHealthy() && sensorValid(temperature) &&
+                    safetyColdStartOk();
 
     uint8_t reason = stateMachineApplyCommand(type, value10, temperature,
                                               safetyOk, &newTarget,

@@ -563,7 +563,111 @@ static void testFaults(void)
 }
 
 /* ======================================================================= */
-/* 10. known limitation: a floating ADC pin looks like a hot sensor       */
+/* 10. cold-start plausibility gate (warm refusal, open latch)             */
+/* ======================================================================= */
+
+static void testColdStartGate(void)
+{
+    section("cold-start gate: cold proof, warm refusal, open latch");
+
+    /* boot: unproven and fault-free -> start refused until the proof lands */
+    safetyInit();
+    CHECK(!safetyColdStartOk());
+    CHECK(safetyHealthy());             /* no fault at boot, just unproven */
+    safetyColdStartGate(25.0f);
+    CHECK(!safetyColdStartOk());
+    safetyColdStartGate(26.0f);
+    CHECK(!safetyColdStartOk());
+    safetyColdStartGate(27.0f);
+    CHECK(safetyColdStartOk());
+    CHECK(!safetyFaultActive());
+
+    /* the cold proof must be CONSECUTIVE: a warm reading restarts it */
+    safetyInit();
+    safetyColdStartGate(25.0f);
+    safetyColdStartGate(25.0f);
+    safetyColdStartGate(80.0f);
+    safetyColdStartGate(25.0f);
+    safetyColdStartGate(25.0f);
+    CHECK(!safetyColdStartOk());
+    safetyColdStartGate(25.0f);
+    CHECK(safetyColdStartOk());
+
+    /* hot power-cycle: warm but plausible -> start refused, NOT latched
+     * (no FAULT state, no clear needed); the gate passes once it cools */
+    safetyInit();
+    safetyColdStartGate(70.0f);
+    CHECK(!safetyColdStartOk());
+    CHECK(!safetyFaultActive());
+    CHECK_INT(safetyFaultCode(), FAULT_NONE);
+    safetyColdStartGate(200.0f);
+    CHECK_INT(safetyFaultCode(), FAULT_NONE);
+    safetyColdStartGate(59.0f);
+    safetyColdStartGate(58.0f);
+    CHECK(!safetyColdStartOk());
+    safetyColdStartGate(57.0f);
+    CHECK(safetyColdStartOk());
+    CHECK(!safetyFaultActive());
+
+    /* floating A7 (550 counts -> ~120 C): refused, and NOT latched - a
+     * floating pin cannot be told apart from a genuinely hot probe, so the
+     * refusal (never a latch) is the protection here */
+    safetyInit();
+    hostAnalogReadValue = 550;
+    float t = readSensor();
+    CHECK(t > 85.0f && t < 130.0f);
+    for (int i = 0; i < 40; ++i) safetyColdStartGate(t);
+    CHECK(!safetyColdStartOk());
+    CHECK(!safetyFaultActive());
+
+    /* the OPEN/dead signatures are the ones that latch FAULT_SENSOR */
+    safetyInit();
+    safetyColdStartGate(-273.15f);
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+    CHECK(!safetyColdStartOk());
+    CHECK(!safetyHealthy());
+
+    safetyInit();
+    hostAnalogReadValue = 1023;                 /* open probe at the rail */
+    safetyColdStartGate(readSensor());
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+
+    safetyInit();
+    hostAnalogReadValue = 0;                    /* shorted / dead */
+    safetyColdStartGate(readSensor());
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+
+    safetyInit();
+    safetyColdStartGate(401.0f);                /* impossible, above range */
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+
+    safetyInit();
+    safetyColdStartGate(NAN);
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+
+    /* a clear of the sensor latch re-arms the gate, and the warm reading
+     * that follows is refused again WITHOUT latching */
+    safetyInit();
+    safetyColdStartGate(-273.15f);
+    CHECK_INT(safetyFaultCode(), FAULT_SENSOR);
+    CHECK_INT(safetyClearFaults(70.0f, 245.0f), 0);
+    CHECK(!safetyColdStartOk());
+    safetyColdStartGate(70.0f);
+    CHECK_INT(safetyFaultCode(), FAULT_NONE);
+    CHECK(!safetyColdStartOk());
+
+    /* and a genuinely cold probe passes it again */
+    hostAnalogReadValue = adcForTemp(25.0f);
+    t = readSensor();
+    CHECK_NEAR(t, 25.0f, 2.0f);
+    for (int i = 0; i < COLD_START_SAMPLES; ++i) safetyColdStartGate(t);
+    CHECK(safetyColdStartOk());
+    CHECK(!safetyFaultActive());
+}
+
+/* ======================================================================= */
+/* 11. known limitation: a floating ADC pin looks like a hot sensor       */
+/*     to the per-cycle checks (the gate above is what catches it)        */
 /* ======================================================================= */
 
 static void testFloatingInput(void)
@@ -590,7 +694,8 @@ static void testFloatingInput(void)
     bool ok = safetySensorFaultCheck(t, 245.0f, t, hostMillis, 0.0f, &counter);
     CHECK(ok);                        /* NOT detected: the gap */
     CHECK(!safetyFaultActive());
-    printf("   note: floating A7 (%d counts) reads %.1f C and is accepted\n",
+    printf("   note: floating A7 (%d counts) reads %.1f C; the per-cycle\n"
+           "         checks accept it, only safetyColdStartGate() refuses it\n",
            hostAnalogReadValue, (double)t);
 }
 
@@ -609,6 +714,7 @@ int main(void)
     testCommands();
     testStateMachine();
     testFaults();
+    testColdStartGate();
     testFloatingInput();
 
     printf("\n=== %d checks, %d failure(s) ===\n", gChecks, gFailures);

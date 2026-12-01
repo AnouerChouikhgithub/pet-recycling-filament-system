@@ -21,6 +21,13 @@
  * NOTE: PID gains remain UNTESTED/UNTUNED (see docs/tuning-guide.md).
  *
  * Startup rule: at boot the heater is OFF, motor stopped, state IDLE.
+ *
+ * Cold-start gate: the probe must read below COLD_START_MAX_C for
+ * COLD_START_SAMPLES consecutive cycles after boot (or after a clear of
+ * FAULT_SENSOR) before the machine may start.  Only an impossible
+ * reading latches FAULT_SENSOR; a warm-but-plausible boot reading just
+ * refuses start.  See safetyColdStartGate() (floating-A7 gap,
+ * docs/safety-analysis.md).
  */
 
 #include "config.h"
@@ -41,6 +48,25 @@ typedef struct {
 
 static FaultState faultStates[FAULT_COUNT];
 
+/* --- cold-start plausibility gate (see safetyColdStartGate below) -------
+ * PENDING: not yet proven cold (boot, or just re-armed by a clear).
+ * PASSED:  the probe read cold for COLD_START_SAMPLES cycles.
+ * FAILED:  a reading was not cold; FAULT_SENSOR is latched. */
+typedef enum {
+    COLD_START_PENDING = 0,
+    COLD_START_PASSED,
+    COLD_START_FAILED
+} ColdStartState;
+
+static ColdStartState coldStartState = COLD_START_PENDING;
+static uint8_t coldStartSamples = 0;
+
+static void coldStartReset(void)
+{
+    coldStartState = COLD_START_PENDING;
+    coldStartSamples = 0;
+}
+
 void safetyInit(void)
 {
     for (uint8_t i = 0; i < FAULT_COUNT; ++i) {
@@ -48,6 +74,7 @@ void safetyInit(void)
         faultStates[i].firedAt = 0UL;
         faultStates[i].clearCount = 0;
     }
+    coldStartReset();
 }
 
 static void faultSet(FaultCode code)
@@ -95,16 +122,81 @@ static bool faultClear(FaultCode code, float temperature, float setpoint)
     return true;
 }
 
+/* --- cold-start plausibility gate ----------------------------------------
+ * A floating/disconnected thermistor input sits mid-scale and converts to
+ * ~85-125 C (docs/safety-analysis.md): plausible to every existing check.
+ * A cold machine is at ambient, so before the machine is trusted the probe
+ * must read below COLD_START_MAX_C for COLD_START_SAMPLES consecutive
+ * control cycles.  Anything else latches FAULT_SENSOR, which forces the
+ * heater off (control path) and refuses START (safetyColdStartOk is ANDed
+ * into the command path's safetyOk).
+ *
+ * Additive only: no threshold, window or clear condition of the existing
+ * checks above/below is touched.  Once the gate is resolved it stops
+ * looking, so a machine that later heats normally is unaffected.
+ *
+ * Latch policy: only an IMPOSSIBLE reading (open/rail/NaN/out of range)
+ * latches FAULT_SENSOR.  Warm-but-plausible only refuses start - see the
+ * comment inside. */
+void safetyColdStartGate(float temperature)
+{
+    if (coldStartState != COLD_START_PENDING) return;
+
+    /* The only signature software can latch: a reading that a working
+     * divider cannot produce at all (rail, NaN, outside the plausibility
+     * window) - the open-probe and dead-pin cases, which the existing
+     * sensor check also latches.
+     *
+     * A warm-but-plausible reading (a genuinely hot machine after a power
+     * cycle, or a floating pin sitting at mid-scale that looks like
+     * ~120 C) is NOT latched: those two are indistinguishable from
+     * software, and latching would lock out a legitimate hot restart
+     * until the machine was cold AND explicitly cleared.  Instead the
+     * gate stays PENDING: start is refused (NACK_UNHEALTHY), the heater
+     * stays off, no fault is reported, and the gate passes by itself as
+     * soon as the probe reads cold.  Nothing has to be cleared. */
+    if (isnan(temperature) || isinf(temperature) ||
+        temperature < TEMP_MIN_VALID || temperature > TEMP_MAX_VALID) {
+        coldStartState = COLD_START_FAILED;
+        faultSet(FAULT_SENSOR);
+        return;
+    }
+
+    if (temperature >= COLD_START_MAX_C) {
+        coldStartSamples = 0;   /* the cold proof must be consecutive */
+        return;
+    }
+
+    if (++coldStartSamples >= COLD_START_SAMPLES) {
+        coldStartState = COLD_START_PASSED;
+    }
+}
+
+bool safetyColdStartOk(void)
+{
+    return coldStartState == COLD_START_PASSED;
+}
+
 /* Explicit clear path (v2): the ONLY way a latch opens.  The state
  * machine gates this on a CLEAR command + safe temperature; faultClear()
  * still re-checks each fault's own condition here, so a clear request
  * can never clear a fault whose condition does not hold. */
 uint32_t safetyClearFaults(float temperature, float setpoint)
 {
+    bool sensorWasLatched = (safetyFaultMask() & (1UL << FAULT_SENSOR)) != 0UL;
+
     for (uint8_t i = 1; i < FAULT_COUNT; ++i) {
         (void)faultClear((FaultCode)i, temperature, setpoint);
     }
-    return safetyFaultMask();
+
+    uint32_t mask = safetyFaultMask();
+    /* A clear of FAULT_SENSOR never trusts the probe: the cold-start gate
+     * re-arms and must be proven again from the next control cycles.  If
+     * the reading is still not cold it latches FAULT_SENSOR again. */
+    if (sensorWasLatched && (mask & (1UL << FAULT_SENSOR)) == 0UL) {
+        coldStartReset();
+    }
+    return mask;
 }
 
 /* Soft over-temp kill with hysteresis (above setpoint + SOFT_MARGIN). */

@@ -13,7 +13,7 @@ implemented unless stated otherwise.
 |---|---|---|---|---|---|
 | Over-temperature (soft) | PID overshoots setpoint | temp > setpoint + SOFT_MARGIN | heater forced 0 (hysteresis) | safety.c | UNTESTED |
 | Over-temperature (hard) | continued run-up | temp >= OVERTEMP_FAULT_C | heater off, motor stopped, LATCHED | safety.c, protocol | UNTESTED |
-| Sensor fault | ADC near rails, implausible temp, rate-of-change, stuck at high duty | ADC_MIN_VALID/MAX_VALID, TEMP range, rate limit | fault set, heater off | thermistor.c, safety.c | UNTESTED |
+| Sensor fault | ADC near rails, implausible temp, rate-of-change, stuck at high duty, cold-start gate | ADC_MIN_VALID/MAX_VALID, TEMP range, rate limit, COLD_START_MAX_C | fault set, heater off | thermistor.c, safety.c | UNTESTED |
 | Heater no-rise | duty >= 90% for N s with rise < X C/min | accumulated counter | latch fault | safety.c | UNTESTED |
 | Thermal runaway | temp rising while duty 0, or > setpoint + margin for N s | watchdog + ramp check | latch fault | safety.c | UNTESTED |
 | Cold extrusion | motor running below MOTOR_MIN_TEMP_C | temperature < MOTOR_MIN_TEMP_C | motor stopped | stepper.c, state_machine.c | UNTESTED |
@@ -132,7 +132,48 @@ latches after `NO_RISE_SEC` = 10 s at >= 90 % duty with < 5 C rise, i.e. up to
 drifts upward the reading "rises", so the no-rise check may never fire at all
 while the element is driven open-loop.
 
-### Proposed fix (NOT implemented)
+### Fix status
+
+**Item 1 (cold-start plausibility gate) is IMPLEMENTED** in `safety.cpp`
+(`safetyColdStartGate()` / `safetyColdStartOk()`), called every control
+cycle from `stepControl()` in `mega-controller.ino`, ANDed into the start
+gate in `handleCommand()` and into `heatEnabled` (so LOCAL_AUTONOMOUS
+cannot heat on an unproven probe either).  It is additive: no existing
+threshold, window or clear condition changed.
+- At boot the probe must read below `COLD_START_MAX_C` (60 C) for
+  `COLD_START_SAMPLES` (3) consecutive control cycles; a warm cycle
+  restarts the count.  Until it passes, START/RESUME answer
+  `NACK_UNHEALTHY` (9) and the heater stays off.
+- **Latch policy: only an IMPOSSIBLE reading latches `FAULT_SENSOR`** -
+  NaN, or outside `[TEMP_MIN_VALID, TEMP_MAX_VALID]`, which is what an
+  open or railed probe produces (the same signature the existing sensor
+  check latches).
+- **A warm-but-plausible boot reading latches NOTHING.**  A genuinely hot
+  machine after a power cycle and a floating pin at mid-scale (~120 C)
+  are indistinguishable from software, so latching would either lock out a
+  legitimate hot restart or be trivially wrong.  The gate simply stays
+  unsatisfied: no fault, no FAULT state, no `clear` needed, and start is
+  refused while the reading is warm.  It passes by itself once the probe
+  reads cold.  Practical consequence: a floating or disconnected probe
+  can never start the machine, but the telemetry shows `fault=0` and only
+  the refused start, plus a reading of ~85-125 C on a machine that is
+  physically cold - so the cold-start reading, not a fault code, is what
+  tells the operator something is wrong.
+- A clear of `FAULT_SENSOR` re-arms the gate, so the cold proof is
+  repeated before the next start.
+- A probe that stays plugged in and genuinely hot is therefore refused a
+  start until it has cooled below 60 C; that is inherent to a
+  software-only gate, because a warm value cannot be authenticated.  The
+  hardware fix below (item 2) is what makes an open probe read 0 counts.
+- UNTESTED on hardware.  Host tests cover it (`testColdStartGate`,
+  `firmware/tests/host/test_main.cpp`): cold proof, consecutive-sample
+  rule, warm/cooling pass-through, floating ~120 C refused without a
+  latch, and rail/NaN/out-of-range latch.
+
+**Item 2 (1 MOhm pull-down on A7) is NOT implemented** - it is a hardware
+change on the board and remains a recommendation.
+
+### Original proposal (kept for the record)
 
 1. **Cold-start plausibility gate (software, preferred).** On the first
    control cycles after boot, and before honouring `start`, require the

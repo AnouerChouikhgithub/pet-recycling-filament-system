@@ -73,6 +73,26 @@ void safetyNoteSetpointChange(uint32_t nowMs);
 void checkNoRise(float temperature, float previous, bool heaterRequested,
                  uint8_t appliedDuty, uint32_t nowMs);
 
+/* Cold-start plausibility gate (docs/safety-analysis.md, floating A7).
+ * Call once per control cycle with the current reading, before the
+ * safety gate is computed.  The first COLD_START_SAMPLES cycles after
+ * boot (or after a clear of FAULT_SENSOR) must each read below
+ * COLD_START_MAX_C.
+ *   - an IMPOSSIBLE reading (NaN, or outside [TEMP_MIN_VALID,
+ *     TEMP_MAX_VALID], which is what an open/railed probe gives)
+ *     latches FAULT_SENSOR;
+ *   - a warm-but-plausible reading latches NOTHING (a hot power-cycle and
+ *     a floating pin both look like that), it only leaves the gate
+ *     unsatisfied, so START is refused until the probe reads cold.
+ * Additive: it never relaxes an existing check. */
+void safetyColdStartGate(float temperature);
+
+/* True once the gate is satisfied (the probe has read cold, without a
+ * warm gap, since boot or since the last clear of FAULT_SENSOR).  The
+ * command path and heater enable AND this into their gates, so START and
+ * RESUME are refused - and the heater stays off - until it holds. */
+bool safetyColdStartOk(void);
+
 /* Sensor fault check (ADC near rails, implausible temp, rate-of-change, stuck at high duty).
  * Called from the control path every cycle; cannot be bypassed.
  * sensorFaultCounter is retained for telemetry/diagnostics only; latching

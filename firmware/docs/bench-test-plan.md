@@ -66,6 +66,23 @@ unticked box is NOT a pass.
       debug line (`temp=<tenths> dC`, so 250 = 25.0 C).  A floating A7 pin
       reports ~85-125 C: if you see that with the probe CONNECTED, stop, the
       input is open.
+- [ ] **Cold-start gate, probe connected, machine cold.**  Power the Mega
+      with the probe at room temperature: the first debug lines show
+      `fault=0` and `SEND start` is accepted (`accepted=1`).  The gate needs
+      3 consecutive readings below `COLD_START_MAX_C` (60 C), i.e. under
+      ~1 s at the 200 ms loop period.
+- [ ] **Cold-start gate, A7 open/floating at boot.**  With nothing wired to
+      A7, power the Mega: the debug line reports `fault=0` (**no latch by
+      design**) but a temperature of ~85-125 C on a cold machine, and
+      `SEND start` answers `accepted=0`, reason **9 (NACK_UNHEALTHY)**.
+      It keeps refusing as long as the reading looks warm; reconnecting the
+      probe at ambient lets the gate pass by itself - no `clear` needed.
+- [ ] **Warm boot (power cycle while hot).**  Heat to ~200 C, switch off,
+      switch on with the probe still connected: `fault=0` (a warm but
+      plausible reading must NOT latch `FAULT_SENSOR`), and `SEND start` is
+      refused until the machine reads below 60 C, after which it is
+      accepted with no clear step.  A genuinely OPEN probe still latches
+      `FAULT_SENSOR` (reads at the rail), as in the unplug test below.
 - [ ] Warm the probe in your hand: the reading rises smoothly, no >20 C jump
       per second (that would latch `FAULT_SENSOR`).
 - [ ] **Unplug the probe (sensor open).**  Expect: `fault=1` (`FAULT_SENSOR`)

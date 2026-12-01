@@ -117,6 +117,21 @@
 // With this value: ~46 counts at 25 C, ~412 at 100 C, ~950 at 245 C.
 #define THERMISTOR_SERIES_OHMS  4700.0f  // ohm, measure and confirm on the board
 
+// Cold-start plausibility gate (docs/safety-analysis.md, "floating A7").
+// A disconnected/floating A7 sits mid-scale and converts to a plausible
+// looking ~85-125 C, so no existing check objects.  A cold machine is at
+// ambient: before the machine may start, the probe must read below
+// COLD_START_MAX_C for COLD_START_SAMPLES consecutive control cycles
+// after boot (see safetyColdStartGate() in safety.cpp).
+// Latch policy: ONLY an impossible reading (open/rail, NaN, outside the
+// plausibility window) latches FAULT_SENSOR.  A warm-but-plausible boot
+// reading (hot power-cycle, or a floating pin that looks like ~120 C)
+// raises no fault and only refuses START: the gate passes by itself once
+// the probe reads cold, so nothing has to be cleared and there is no
+// latch to cool down for.
+#define COLD_START_MAX_C      60.0f   // deg C: cold machine ceiling
+#define COLD_START_SAMPLES       3    // consecutive good reads that prove cold
+
 // --- PID ------------------------------------------------------------------
 #define DEFAULT_TARGET_C    245.0f   // PET extrusion target
 #define TARGET_MIN_C         20.0f   // lowest settable setpoint (deg C)
