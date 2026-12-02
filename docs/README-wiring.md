@@ -54,8 +54,16 @@ An editable Fritzing sketch was produced, not a picture drawn by hand:
    (`Fritzing.exe -svg <folder>`, which exports every view) and takes the
    breadboard SVG.
 5. It places that SVG on an A3 landscape sheet, adds the legend, the notes and
-   the title block, prints it to PDF with headless Chrome and to PNG with
-   Poppler `pdftoppm`.
+the title block, prints it to PDF with headless Chrome and to PNG with
+Poppler `pdftoppm`.
+
+One export quirk is repaired on the way: for parts whose breadboard SVG states
+its size in inches and its viewBox in pixels (the Heltec ESP32 board does),
+Fritzing rewrites the artwork coordinates into its mil grid but keeps the pixel
+viewBox on the nested `<svg>` wrappers, so the part comes out the wrong size and
+lands off its wires. The sheet step drops those wrappers, which puts the
+artwork back on its pins. The build prints `repaired N nested part viewport(s)`
+when it does this.
 
 Nothing is drawn by hand and no value is invented: every part, pin and wire
 comes from the CSV or from the parts library.
@@ -125,7 +133,7 @@ notes box:
 |---|---|---|
 | `Dual_VNH2SP30_Motor_Driver` | `U2 BTS7960*` | the heater H-bridge. Mapped by function: `R_EN`=1DIAG/EN, `RPWM`=1PWM, `M+`=OUT1A, `L_EN`=2DIAG/EN, `LPWM`=2PWM, `M-`=OUT2B, `B+`=VIN+, `VCC`=+5V, `GND`=GND. The placeholder's direction inputs (1INa/1INb/2INa/2INb) have no BTS7960 counterpart and stay unconnected. |
 | `sparkfun-poweric-l298_bridge_driver` | `U3 L298N*` | the fan driver, drawn as the bare L298N IC. Its pins carry exactly the module's names: `VS`=12 V, `VSS`=5 V, `ENA/IN1-4/ENB`, `OUT1-4`, `GND`. |
-| `Heltec_WiFi_LoRa_32_V2` | `U1 ESP32*` | the ESP32 gateway. `GPIO16` and `GPIO17` are real GPIO pins of that board, so the UART wires land on the right pins and keep their real names. |
+| `Heltec_WiFi_LoRa_32_V2` | `U1 ESP32*` | the ESP32 gateway. `GPIO16` and `GPIO17` are real GPIO pins of that board, so the UART wires land on the right pins and keep their real names. This is the one part whose artwork Fritzing mis-scales on export; see the note in "How the picture was built". |
 | `sparkfun-passives-fuse-x20mm` | `TF1 thermal fuse*` | the thermal fuse / cutoff. It is a 20 mm fuse, not a thermal fuse. |
 | `dc_motor` | `FAN_A*`, `FAN_B*` | the two fans (the library has no fan part). |
 | `Arduino_ADK_MEGA_2560-Rev3(icsp)` | `MEGA1` | the Mega. Its D2-D53, A7, 5 V and GND pins are real. It has no DC-jack connector, so the buck output is drawn on `VIN` and the jack return on `GND`. |

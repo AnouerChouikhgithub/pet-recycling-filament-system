@@ -436,6 +436,11 @@ def seg_line(a, b):
     return (a, b)
 
 
+def _inside(rect, pt, pad=1.0):
+    return (rect[0] - pad <= pt[0] <= rect[2] + pad
+            and rect[1] - pad <= pt[1] <= rect[3] + pad)
+
+
 def crosses_rect(p, q, rect, pad=2.0):
     x0, y0, x1, y1 = rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad
     ax, ay = p
@@ -458,10 +463,16 @@ class Router:
         self.warnings = []
 
     def blocked(self, p, q, ignore=()):
+        """First part whose body the segment runs through, or None.
+
+        A part is only excused for the segment that actually reaches one of its
+        pins: a wire that merely passes over the body is sent around it, even
+        when the wire belongs to the same net as one of those pins.
+        """
         for key, rect in self.rects:
-            if key in ignore:
-                continue
             if crosses_rect(p, q, rect):
+                if key in ignore and (_inside(rect, p) or _inside(rect, q)):
+                    continue
                 return key
         return None
 
@@ -489,7 +500,8 @@ class Router:
         base = lane * 8.0
         best = None
         for step in (0.0, 12.0, -12.0, 24.0, -24.0, 40.0, -40.0, 60.0, -60.0,
-                     85.0, -85.0, 115.0, -115.0):
+                     85.0, -85.0, 115.0, -115.0, 150.0, -150.0, 190.0, -190.0,
+                     235.0, -235.0, 290.0, -290.0):
             off = base + step
             # horizontal run in the middle
             h = [a, (a[0], a[1] + off), (b[0], a[1] + off), b]
@@ -838,8 +850,43 @@ TITLE_H = 96.0
 INFO_H = 150.0
 
 
+def _unwrap_nested_svgs(root):
+    """Drop the nested <svg> wrappers Fritzing puts around some part artwork.
+
+    For a part whose breadboard SVG carries its size in inches and its viewBox
+    in pixels (the Heltec ESP32 board does) Fritzing rewrites the artwork
+    coordinates into the export's mil grid but keeps the pixel viewBox and an
+    inch width on two nested <svg> elements. An inch width on a nested svg is
+    resolved at 96 px/in, so the board comes out the wrong size and lands off
+    its wires. The converted content is already in the export's own units, so
+    the wrappers are dropped and the artwork sits on the part's rectangle.
+    """
+    dropped = 0
+    while True:
+        victim = None
+        for parent in list(root.iter()):
+            for idx, ch in enumerate(list(parent)):
+                if ch.tag.replace(NS, "") == "svg" and not ch.get("transform"):
+                    victim = (parent, idx, ch)
+                    break
+            if victim:
+                break
+        if not victim:
+            break
+        parent, idx, ch = victim
+        kids = list(ch)
+        parent.remove(ch)
+        for k, kid in enumerate(kids):
+            parent.insert(idx + k, kid)
+        dropped += 1
+    return dropped
+
+
 def build_sheet(fritzing_svg, parts, nwires):
     src = ET.parse(fritzing_svg).getroot()
+    nfixed = _unwrap_nested_svgs(src)
+    if nfixed:
+        print("repaired %d nested part viewport(s) in the export" % nfixed)
     vb = [float(v) for v in re.split(r"[,\s]+", src.get("viewBox").strip())]
     content_w, content_h = vb[2], vb[3]
     area_x = MARGIN
