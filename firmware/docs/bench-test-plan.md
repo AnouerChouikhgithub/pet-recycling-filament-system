@@ -34,8 +34,9 @@ unticked box is NOT a pass.
 - [ ] Heater bridge: LPWM (12) / RPWM (13) / R_EN (10) / L_EN (11) landed,
       no short to 12 V; fuse present in the heater supply.
 - [ ] Stepper driver ENABLE/SLEEP and STEP/DIR/MS1-MS3 landed; driver model
-      confirmed (TMC2209 standalone vs A4988) and compared with
-      `README.md` -> "Stepper driver: TO CONFIRM".
+      confirmed **A4988** (owner-confirmed 2026-12-02; the `stepper.cpp`
+      microstep table is the A4988 one) and compared with
+      `README.md` -> "Stepper driver: A4988".
 - [ ] Nothing conductive on the heater block; fire extinguisher within reach.
 
 ### 1. Logic power only - boot (TEST 1 / TEST 2)

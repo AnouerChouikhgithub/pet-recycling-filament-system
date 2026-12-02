@@ -71,15 +71,32 @@ PET-Recycling-Filament-System/
 | Stepper driver + stepper motor (400 steps/rev) | filament feed roller | microstepping 1/2/4/8/16 via MS1-MS3 |
 | 12 V (heater/motor), 5 V (logic) | power rails | mains side isolated from logic |
 
-### Stepper driver: TO CONFIRM (TMC2209 vs A4988)
+### Stepper driver: A4988 (confirmed by the owner, 2026-12-02)
 
-The code drives `STEP`, `DIR`, `MS1/MS2/MS3` and `SLEEP_RESET_PIN`, and never
-talks UART/SPI to the driver. That fits **either** a TMC2209 in standalone
-(legacy) mode **or** an A4988. Confirm the module on the board (silkscreen /
-microstep table) before trusting the 1/2-1/16 microstep mapping, and note that
-TMC2209 `EN` is active-low while A4988 has no enable on the same pin. Marked
-`TODO(anouer)` in `firmware/mega-controller/config.h` comments only - no pin
-number depends on this yet.
+The module on the board is an **A4988**. The code drives `STEP`, `DIR`,
+`MS1/MS2/MS3` and `SLEEP_RESET_PIN`, and never talks UART/SPI to the driver,
+so an A4988 is a straight fit.
+
+The microstep mapping in `stepper.cpp` (`setMicrostepping`) is Allegro A4988
+datasheet Table 1:
+
+| Mode | MS1 | MS2 | MS3 |
+|---|---|---|---|
+| full | L | L | L |
+| 1/2 | H | L | L |
+| 1/4 | L | H | L |
+| 1/8 | H | H | L |
+| 1/16 | H | H | H |
+
+A DRV8825 shares that table for full, 1/2, 1/4 and 1/8 step, but `MS1 MS2 MS3`
+= H H H is **1/32** step there (1/16 is L L H). The firmware is written for
+the A4988, so a DRV8825 would move twice as far per pulse in sixteenth step.
+
+Current limit: the A4988 sets coil current as
+**current = Vref / (8 x Rsense)**, i.e. `Vref = 8 x Rsense x Imax`. Rsense is
+0.05 Ohm on the usual Pololu/stepstick carriers (0.1 Ohm on the older green
+modules), so with 0.05 Ohm `Vref = 0.4 x Imax` (Vref 0.4 V = 1 A per phase).
+Measure Vref with a multimeter before the motor test.
 
 ### Thermistor divider (implemented values)
 

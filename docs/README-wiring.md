@@ -173,10 +173,12 @@ notes; they stay TBD until measured or decided.
 1. Buck converter output voltage: set to about 8 V - confirm with a meter.
 2. Main fuse rating (A).
 3. Capacitor C1 value (large electrolytic across +12 V / GND, close to the
-   DRV8825 VMOT pin).
+   stepper driver VMOT pin).
 4. Thermal fuse or cutoff: fitted? which temperature rating?
-5. Stepper driver chip: the drawing shows a DRV8825, but the docs also mention
-   A4988 and TMC2209; the chip fitted is unconfirmed.
+5. Stepper driver chip: **A4988** (confirmed by the owner, 2026-12-02). The
+   artwork draws a DRV8825 breakout; STEP, DIR, MS1-MS3 and SLEEP/RESET are
+   pin-compatible, but `MS1 MS2 MS3` = H H H is 1/16 step on the A4988 and 1/32
+   on the DRV8825. The A4988 current limit is current = Vref / (8 x Rsense).
 6. Stepper motor current rating (A/phase) and the microstep setting.
 7. Thermistor nominal (about 100 kOhm at 25 C) and the 4.7 kOhm divider
    resistor - measure both with a multimeter.
