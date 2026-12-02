@@ -48,14 +48,17 @@ PET-Recycling-Filament-System/
 │   ├── PET-Recycling-Filament-System-Base - V3.2/   # base assembly (.SLDPRT + .STEP)
 │   └── 3D Printing/                 # 12 printable parts (.step)
 ├── docs/
-│   └── Schematic Diagram_bb.pdf     # breadboard / wiring schematic
+│   ├── Schematic Diagram_bb.pdf     # old wiring schematic (superseded)
+│   ├── Schematic Diagram v2 bb.pdf  # v2 wiring picture (Fritzing breadboard view)
+│   └── Schematic Diagram v2.fzz     # editable Fritzing source of that picture
 └── LICENSE                          # MIT
 ```
 
 ## Electronics
 
 > **Wiring:** the current wiring is documented in `docs/README-wiring.md`
-> (netlist + generated diagram v2). The old `docs/Schematic Diagram_bb.pdf`
+> (netlist + the Fritzing breadboard picture `docs/Schematic Diagram v2 bb.pdf`).
+> The old `docs/Schematic Diagram_bb.pdf`
 > and its Fritzing source are **superseded** - they show no ESP32, no L298N,
 > no UART level shifting, and both fans wired straight to 12 V.
 
