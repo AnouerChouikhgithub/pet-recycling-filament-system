@@ -2,6 +2,102 @@
 
 Date: 2026-12-01.  Owner: Anouer.  Branch: feat/firmware-v2.
 
+## 2026-12-02/03: 15-test bench run (communication, fans, temperature)
+
+Branch `feat/fan-control`.  No machine power: 12 V supply OFF, heater
+cartridge, stepper and fans unpowered, TEST_MODE 1 on both boards.  Ports:
+Mega COM14 (9600), ESP32 COM13 (115200).  Nothing was reflashed; nothing was
+edited in the firmware for this run.
+
+Result from real serial output: **11 PASS, 2 FAIL, 2 NOT RUN** (test 15
+blocked).  Table and per-test evidence: `bench-test-plan.md`, section "15
+bench tests, measured 2026-12-02/03"; logs `uart_link_20261202_233619_*`
+(main suite) and `uart_link_20261203_001129_*` (link loss).
+
+- Test 1 `CRC_TEST FFFF A12B 29B1` on both; test 2 `frames 72 -> 86`,
+  `ageMs=657`; test 3 `hbRx +10, badCrc +0`.
+- Tests 6, 7, 9: `245` accepted, `300` -> reason 3, fan `101` and `-1` ->
+  reason 3.
+- Test 8 fan applied: requested 0/5/20/50/100 -> `fan=0/20/20/50/100`, i.e.
+  the 5 % request is raised to the 20 % floor exactly as `fan.cpp` says.
+- Test 10 floor: `fan 30` applied 30, `start` -> `state=1 fan=100`, `stop` ->
+  back to `fan=30` once IDLE; no non-IDLE line ever had `fan<100`.
+- Test 12: `start 1/0, pause 0/2, resume 0/2, stop 1/0`, with `duty=0` and
+  `steps=0` on every line (TEST_MODE).
+- Test 13: `frames +1204, badCrc +0, malformed +0, linkFaults +0,
+  reboots 0/0, hbRx +602`.
+- Test 14: `LINK FAULT` 7 s after the wire came out, `link restored` 7 s
+  after it went back, Mega frames resumed.
+
+### Findings (not fixed - reported only)
+
+1. **Test 4 FAIL, 0.7 C mismatch.**  The Mega debug `temp=` is a fresh read
+   while the ESP32 `temp10` is the last 1 Hz T frame, so one ADC step of lag
+   (0.7 C at 16 C) exceeds the 0.5 C criterion.  Values agree exactly
+   otherwise (`Mega 160 / ESP32 160`).  Criterion vs resolution issue.
+2. **Test 11 FAIL, `speed 101` accepted.**  `SEND` calls
+   `sendCommandFrame()` directly and so skips the gateway pre-filter, and the
+   Mega clamps `setMotorSpeed` above `MAX_STEPS_PER_SEC` instead of refusing
+   it.  Result is 2500 steps/s (100 %), so no overspeed, but the documented
+   NACK is missing.  Test 14 could not show the link-loss pause either,
+   because the Mega was already in FAULT (open A7) during that run.
+3. **Test 15 NOT RUN.**  A7 read `temp=-2731` (-273.15 C, the documented
+   open/shorted-divider sentinel) before the test, so there was no working
+   probe to unplug.  It read 16.0 C during the main suite, so the divider was
+   disturbed afterwards and needs rewiring before the sensor-open test.
+
+### Read-only review (stepper driver, boot line, docs)
+
+- **A4988 microstep table matches the datasheet.**  `stepper.cpp`
+  `setMicrostepping()` uses LLL=full, HLL=1/2, LHL=1/4, HHL=1/8, HHH=1/16,
+  which is Allegro A4988 Table 1 exactly.  DRV8825 agrees for full/1/2/1/4/
+  1/8 but HHH is 1/32 there (1/16 is LLH), so a DRV8825 in "1/16" would move
+  twice as far per pulse.  Driver is A4988, so the code is correct as-is.
+- **Boot line truncation.**  It is the second `debugPrint()` in `setup()`,
+  `"mode=%s SIM_SENSOR=%d CTRL_LOOP_MS=%lu WDT_ENABLE=%d TEST_MODE=%d\n"`:
+  67 bytes, but the Mega USB TX buffer accepts 64 at that moment, and
+  `debugPrint()` writes only what `Serial.availableForWrite()` allows, so the
+  last `=1\n` is dropped and the next status line joins it
+  (`...TEST_MODEstate=0`).  Minimal one-line fix (shorten by 5 bytes):
+  `CTRL_LOOP_MS=` -> `LOOP=`.  Robust variant: end that call after
+  `CTRL_LOOP_MS=%lu\n`, set `debugLastPrintMs = 0UL`, then `debugPrint()`
+  `"WDT_ENABLE=%d TEST_MODE=%d\n"`.  Not changed (owner decides).
+- **Docs.**  No Markdown doc still states the old `Vref = I / 2` formula.
+  The A4988 wording was updated in `README.md`, `docs/README-wiring.md` and
+  the checklist here (commit `docs: stepper driver is A4988`).  Remaining
+  "DRV8825" strings are in the drawing generators and generated artwork
+  (`docs/make_schematic.py`, `docs/build_fritzing.py`, `docs/wiring-netlist.csv`
+  and the SVG/PDF/FZZ exports) - renaming those means regenerating the
+  Fritzing/SVG assets, so they were left alone.
+
+### Temperature statistics (test 5, 300 s, 1 Hz)
+
+mean **16.09 C**, min **16.0 C**, max **16.7 C**, span **0.7 C** (one ADC
+step), standard deviation **0.23 C**, largest sample-to-sample jump **0.7 C**
+(no jump > 3 C).  The room is genuinely cold, so 16-17 C is correct.
+
+### Checks
+
+- Host unit tests: `firmware/tests/host/run-host-tests.sh` -> **173 checks,
+  0 failure(s)**, PASS.  No `g++` on this PC, so it ran through the script's
+  documented Docker fallback (`php:8.3-cli`); the script itself has CRLF line
+  endings and cannot run inside the Linux container directly, so an LF copy
+  was used (the repo file was not modified).
+- Compile `--warnings more`: Mega `17910 bytes (7%)`, ESP32 `1022747 bytes
+  (78%)`, 0 errors.  Only warning: the upstream `AsyncMqttClient`
+  `AsyncClient::close(bool)` deprecation.
+
+### Open items before any heater / motor / fan power test
+
+- Rewire A7 (NTC between 5 V and A7, 4.7 kOhm A7 to GND) and repeat test 15,
+  then test 4 with the looser (1 LSB) criterion.
+- Decide on `setMotorSpeed > 100 %`: reject with reason 3, or clamp (today)
+  and document the clamp.
+- Re-run test 14 with a healthy probe to observe the link-loss PAUSE and the
+  fan floor from RUNNING, not from FAULT.
+- Fan speed is still only provable from `fan=` in the Mega log: the L298N has
+  no 12 V, so nothing spins.  A real fan check needs the 12 V rail.
+
 ## This session: Mega <-> ESP32 UART link verified on hardware
 
 Scope: make the 3awedlou UART link work on the real boards (Arduino Mega

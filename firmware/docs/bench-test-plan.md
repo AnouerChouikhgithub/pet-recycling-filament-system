@@ -3,10 +3,64 @@
 Staged pass/fail criteria; never skip a stage.  Build/flash commands and
 wiring: docs/BUILD-AND-TEST.md.  Protocol reference: docs/uart-protocol.md.
 
-Tests 0-6 now carry a dated result measured on real hardware
-(2026-12-01).  Tests 7-12 are still planned, not executed.  Never mark a
-test PASS without its observed output; the evidence for 1-6 is in
-firmware/docs/SESSION-STATUS.md and firmware/tests/logs/.
+Tests 0-6 carry a dated result measured on real hardware (2026-12-01).
+The 15-test suite below adds the fan, temperature and control-path results
+(2026-12-02/03).  Tests 7-12 of the staged list (MQTT, backend, actuators)
+are still planned, not executed.  Never mark a test PASS without its
+observed output; the evidence is in firmware/docs/SESSION-STATUS.md and
+firmware/tests/logs/.
+
+## 15 bench tests, measured 2026-12-02/03 (no machine power)
+
+Mega COM14 (USB console 9600), ESP32 COM13 (USB console 115200), TEST_MODE 1
+on both, 12 V supply OFF, heater cartridge / stepper / fans unpowered.  Run
+with `firmware/tests/uart_link_test.py` (tests 1-13), then `--link-loss` for
+test 14.  Logs: `uart_link_20261202_233619_*` (main suite, 20 min 45 s) and
+`uart_link_20261203_001129_*` (link loss).
+
+| # | Test | Result | Evidence (serial line) |
+|---|---|---|---|
+| 1 | CRC vectors | PASS | `CRC_TEST FFFF A12B 29B1` on both boards |
+| 2 | Mega -> ESP32 | PASS | `frames 72 -> 86, badCrc +0`; `ageMs=657` (< 2000) |
+| 3 | ESP32 -> Mega | PASS | `hbRx +10, frames +10, badCrc +0` |
+| 4 | temperature consistency | FAIL | `10/10 samples, worst abs delta 7 dC` (0.7 C, limit 0.5 C) |
+| 5 | temperature noise 300 s | PASS | `n=300 mean=160.9 dC (16.09 C) min=160 max=167 std=0.23 dC maxjump=7 dC` |
+| 6 | valid setpoint 245 C | PASS | `[ACK] t1 accepted=1 reason=0` |
+| 7 | out of range 300 C | PASS | `[ACK] t2 accepted=0 reason=3` |
+| 8 | fan applied values | PASS | `fan 0 applied=0; 5 -> 20; 20 -> 20; 50 -> 50; 100 -> 100`, all `accepted=1 reason=0` |
+| 9 | fan invalid values | PASS | `[ACK] t8 accepted=0 reason=3` (101); `[ACK] t9 accepted=0 reason=3` (-1) |
+| 10 | fan safety floor | PASS | `fan 30 applied=30; start accepted=1; state=1 fan=100; stop accepted=1`, every non-IDLE line has `fan=100` |
+| 11 | speed command | FAIL | `speed 50 accepted=1 reason=0`, `max abs steps 0`; `speed 0 accepted=0 reason=3`; `speed 101 accepted=1 reason=0` |
+| 12 | start/pause/resume/stop | PASS | `start 1/0, pause 0/2, resume 0/2, stop 1/0; duty10 max=0, steps max=0, states=[0,1]` |
+| 13 | stability 600 s | PASS | `esp frames +1204, badCrc +0, malformed +0, linkFaults +0, reboots esp=0 mega=0, mega badCrc +0, hbRx +602, age 487 ms` |
+| 14 | link loss (GPIO16 out 10 s) | PASS | `[UART] LINK FAULT: no frames from Mega` 00:12:11.554 -> `[UART] link restored` 00:12:18.528; Mega `frames 48 -> 50` |
+| 15 | sensor-open fan floor | NOT RUN | A7 read the invalid sentinel `temp=-2731` (-273.15 C, open/shorted divider) before the test, so there was no valid probe to unplug |
+
+Two failures, both analysed from the logs and neither a safety regression:
+
+- **Test 4 (temperature consistency).**  10/10 samples were compared and the
+  worst difference was 7 dC (0.7 C) against the 0.5 C criterion.  The Mega
+  debug line is a FRESH reading while the ESP32 reports the last T frame,
+  which can be up to 1 s old; at 16 C one ADC step is 0.7 C and test 5 shows
+  the reading dithering over exactly that span (`min=160 max=167`,
+  `maxjump=7`).  So the 0.7 C is one LSB of ageing/quantisation, not a
+  parsing error: the parsed values agree to the digit (`Mega 160 / ESP32
+  160`).  The criterion is tighter than the sensor resolution at this
+  temperature - either allow one ADC step (10 dC) or compare the ESP32 value
+  with the T frame it actually holds.
+- **Test 11 (speed 101).**  `SEND speed 101` was ACCEPTED (`reason=0`).  The
+  SEND keywords call `sendCommandFrame()` directly, so they bypass the
+  gateway-side range pre-filter that the MQTT path runs, and the Mega CLAMPS
+  `setMotorSpeed` above `MAX_STEPS_PER_SEC` instead of NACKing it (2500
+  steps/s = 100 %, so nothing overspeeds).  `speed 0` is correctly rejected
+  (`reason=3`).  Contract deviation, not a hazard: consider rejecting
+  > 100 % in `stateMachineApplyCommand` (or running the same pre-filter on
+  the SEND path).  Test 11 also confirmed `steps=0` throughout (TEST_MODE).
+
+Test 14 note: the Mega was already in `state=6 / fault=1` (open A7) for that
+run, so its `fan=100` is the SENSOR-fault floor, not the link-loss floor, and
+its "pause on link loss" policy could not be observed from FAULT.  Re-run
+this test with a healthy probe before trusting the link-loss pause.
 
 ## Tomorrow's bench checklist (order is mandatory)
 
