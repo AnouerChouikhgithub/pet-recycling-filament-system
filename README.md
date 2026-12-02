@@ -54,6 +54,11 @@ PET-Recycling-Filament-System/
 
 ## Electronics
 
+> **Wiring:** the current wiring is documented in `docs/README-wiring.md`
+> (netlist + generated diagram v2). The old `docs/Schematic Diagram_bb.pdf`
+> and its Fritzing source are **superseded** - they show no ESP32, no L298N,
+> no UART level shifting, and both fans wired straight to 12 V.
+
 | Component | Role | Notes |
 |---|---|---|
 | Arduino Mega 2560 | deterministic machine control | Serial1 = 115200 to the gateway, USB console = 9600 |
