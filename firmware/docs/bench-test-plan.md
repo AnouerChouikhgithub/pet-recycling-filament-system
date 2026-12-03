@@ -10,6 +10,49 @@ are still planned, not executed.  Never mark a test PASS without its
 observed output; the evidence is in firmware/docs/SESSION-STATUS.md and
 firmware/tests/logs/.
 
+## 2026-12-03 tethered run with 12 V ON (fans powered) - PARTIAL
+
+Mega COM14 (9600), ESP32 COM13 (115200), TEST_MODE 1 on both, machine 12 V
+**ON**, heater cartridge and stepper **unplugged** (owner-confirmed in the
+gate).  Session logs: `bench_20261203_033709_mega.log` /
+`bench_20261203_033709_esp32.log`.  Opening the USB ports reset both boards
+once at 03:37:10 (`Boot complete`, `[BOOT] 3awedlou esp32-gateway`) - that
+reset belongs to the port open, not to the firmware.
+
+| Step | Result | Evidence (real output) | Owner (physical) |
+|---|---|---|---|
+| B boot | PASS | `Boot complete: heater OFF, motor stopped, state IDLE.` then `mode=REMOTE ... TEST_MODEstate=0 temp=167 dC duty=0 steps=0 fault=0 fan=100` (line truncated at `TEST_MODE`, known buffer limit) | - |
+| B CRC | PASS | `CRC_TEST FFFF A12B 29B1` on Mega and ESP32 | - |
+| B frames 30 s | PASS | `STATS frames=98 badCrc=0 malformed=0`, 34 -> 98 (+64), badCrc +0 | - |
+| B temperature pairing | PASS | 10/10 pairs, worst abs delta **0 dC** (inside one ADC step) | - |
+| B setpoint 245 | PASS | `[ACK] t1 accepted=1 reason=0` | - |
+| B setpoint 300 | PASS | `[ACK] t2 accepted=0 reason=3` | - |
+| F2 fan 100 | FAIL | `[ACK] t3 accepted=1 reason=0`, `fan=100` | both fans completely off / not turning |
+| F3 fan 50 | FAIL | `[ACK] t15 accepted=1 reason=0`, `fan=50` (after a 2 s settle; the first capture read a pre-command line) | fans off |
+| F4 fan 30 | FAIL | `[ACK] t5 accepted=1 reason=0`, `fan=30` | fans off |
+| F5 fan 20 | FAIL | `[ACK] t6 accepted=1 reason=0`, `fan=20` | fans off |
+| F6 fan 5 | PASS (policy) | `[ACK] t7 accepted=1 reason=0`, `fan=20` (floor) | fans off |
+| F7 fan 0 | PASS (policy) | `[ACK] t8 accepted=1 reason=0`, `fan=0` | fans off (no change audible/visible) |
+| F8 fan 100 | FAIL | `[ACK] t9 accepted=1 reason=0`, `fan=100` | fans off |
+| F9 fan 101 / -1 | PASS | `[ACK] t10 accepted=0 reason=3`, `[ACK] t11 accepted=0 reason=3`, `fan=100` unchanged | - |
+| F10 floor on start | PASS | `fan 30` -> `fan=30`; `start` -> `state=1 fan=100 duty=0 steps=0`; `stop` -> `state=0 fan=30` | fans off |
+| F13 reset (fan 100 held) | NOT RUN | two reset presses produced **no** `Boot complete` and no line break; only the 03:37:10 boot exists | owner pressed the Mega reset twice |
+| D API path | NOT RUN | no usable API credential was available on the bench PC | - |
+| E soak 20 min | NOT RUN | depends on D | - |
+| F untethered | NOT RUN | depends on D/E (API/web only, no serial) | - |
+
+During the whole 9-minute session the ESP32 logged one `[MQTT] connected`, no
+disconnect/lost line, no `LINK FAULT`, no second boot; `frames=1132,
+badCrc=0, malformed=0` at 03:46:30.  The Mega reported `state=0 fault=0` on
+every line and never reset.
+
+**Fan finding.**  The Mega applies the requested duty (`fan=100` at boot and
+after `SEND fan 100`), yet both fans are dead at every duty.  Nothing in the
+firmware path is implicated by this run: `state=0`, `fault=0`, sensor valid,
+16.7 C.  The suspect is downstream of the Mega (L298N 12 V feed, the 5 V
+enable jumper, or the fan plugs), and it cannot be confirmed without a
+meter.  All fan steps below 100 % were therefore physically indistinguishable.
+
 ## 15 bench tests, measured 2026-12-02/03 (no machine power)
 
 Mega COM14 (USB console 9600), ESP32 COM13 (USB console 115200), TEST_MODE 1

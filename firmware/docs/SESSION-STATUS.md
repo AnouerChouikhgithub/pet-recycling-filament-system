@@ -2,6 +2,50 @@
 
 Date: 2026-12-01.  Owner: Anouer.  Branch: feat/firmware-v2.
 
+## 2026-12-03: tethered run with 12 V ON (partial: fan path dead, API blocked)
+
+Branch `chore/e2e-bench`.  Mega COM14 (9600), ESP32 COM13 (115200), TEST_MODE 1
+on both.  Machine 12 V **ON**; heater cartridge and stepper **unplugged**
+(owner-confirmed).  No firmware was edited and nothing was reflashed.
+
+Serial evidence: `firmware/tests/logs/bench_20261203_033709_mega.log` and
+`bench_20261203_033709_esp32.log` (driver: `firmware/tests/bench_session.py`,
+which keeps both consoles open for the whole session and is fed by a command
+file; opening a port resets both boards, so the single boot at 03:37:10 is the
+port open, not a firmware reset).
+
+- Boot: `Boot complete: heater OFF, motor stopped, state IDLE.`;
+  `mode=REMOTE ... TEST_MODEstate=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100`
+  (truncated at `TEST_MODE`, the known 64-byte `debugPrint()` limit).
+- CRC: `CRC_TEST FFFF A12B 29B1` on both boards.
+- Frames: `frames=98 badCrc=0 malformed=0`, 34 -> 98 over 30 s, badCrc +0.
+- Temperature: 10/10 Mega-vs-ESP32 pairs, worst abs delta **0 dC**.
+- Setpoints: `SEND temp 245` -> `[ACK] t1 accepted=1 reason=0`;
+  `SEND temp 300` -> `[ACK] t2 accepted=0 reason=3`.
+- Fan policy, all as coded: `fan 100 -> 100`, `50 -> 50`, `30 -> 30`,
+  `20 -> 20`, `5 -> 20`, `0 -> 0`, `101`/`-1` -> `accepted=0 reason=3`
+  with `fan=100` unchanged; `fan 30` + `start` -> `state=1 fan=100 duty=0
+  steps=0`, `stop` -> `state=0 fan=30`.
+- Stability over 9 min: one `[MQTT] connected`, no disconnect, no
+  `LINK FAULT`, no ESP32 reboot (`frames=1132, badCrc=0, malformed=0`),
+  Mega `state=0 fault=0` on every line.
+
+**Physical result (owner): both fans completely off at every duty, including
+`fan=100`.**  The Mega applied the duty correctly, so the fault is downstream
+of it (L298N 12 V feed, 5 V-enable jumper, or fan plugs); not measurable here
+(no meter).  Fan steps F2/F3/F4/F5/F8 are recorded FAIL on the physical side.
+
+**Not run in this session.**
+
+- F13 (reset behaviour): two presses of the Mega reset produced no
+  `Boot complete` and no fan state change.
+- Phase D (API path), Phase E (20 min soak) and Phase F (untethered): no
+  usable API credential was available, so none of the authenticated checks
+  could be executed; F is API/web-only by design and was not attempted.
+
+Open before the first powered fan/heater stage: find why the L298N outputs
+nothing (feed or enable), then re-run F2 at 100 % before any temperature test.
+
 ## 2026-12-02/03: 15-test bench run (communication, fans, temperature)
 
 Branch `feat/fan-control`.  No machine power: 12 V supply OFF, heater
