@@ -87,3 +87,22 @@
 #include "secrets.example.h"  // template fallback -> DEGRADED mode
 #define SECRETS_REAL 0
 #endif
+
+/* --- broker host override (LAN benches, build flag only) -------------------
+ * Point the gateway at the bench PC without editing secrets.h:
+ *
+ *   arduino-cli compile --fqbn esp32:esp32:esp32 \
+ *     --build-property "compiler.cpp.extra_flags=-DMQTT_BROKER_HOST_Q=192.168.1.109" \
+ *     firmware/esp32-gateway
+ *
+ * The quad is stringized, so no quote escaping is needed on any shell.
+ * ONLY the host can be overridden here: SSID, password, MQTT user/password
+ * and MACHINE_IDENTIFIER always come from secrets.h.  The override is a
+ * compile-time flag, so the value can never leak into a committed file.
+ * ------------------------------------------------------------------------- */
+#ifdef MQTT_BROKER_HOST_Q
+#define MQTT_STRINGIFY_(x) #x
+#define MQTT_STRINGIFY(x)  MQTT_STRINGIFY_(x)
+#undef MQTT_BROKER_HOST
+#define MQTT_BROKER_HOST MQTT_STRINGIFY(MQTT_BROKER_HOST_Q)
+#endif
