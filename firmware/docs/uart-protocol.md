@@ -53,7 +53,8 @@ $3W,<ver>,<type>,<seq>[,<field>...]*<CRC16-hex>\r\n
 | `"A"` | `0xB915` |
 | `"12345678"` | `0xA12B` |
 | `"123456789"` (canonical check value) | `0x29B1` |
-| `"$3W,1,T,0,2450,245,20,3,500,0,0,1000"` (T body) | `0x2C6E` |
+| `"$3W,1,T,0,2450,245,20,3,500,0,0,1000"` (T body, v1.0 without fanPct) | `0x2C6E` |
+| `"$3W,1,T,0,2450,245,20,3,500,0,0,1000,100"` (T body with fanPct, current) | `0x4139` |
 | `"$3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295"` (C body) | `0x9ED6` |
 | `"$3W,1,H,0"` (H body) | `0x7FE7` |
 
@@ -66,7 +67,7 @@ independent PowerShell reference implementation).
 
 | Type | Direction | Rate | Fields (after seq) |
 |---|---|---|---|
-| `T` | Mega -> ESP32 | 1 Hz | temp10, setpoint C, dutyPct, state, steps/s, fault, flags, uptimeMs |
+| `T` | Mega -> ESP32 | 1 Hz | temp10, setpoint C, dutyPct, state, steps/s, fault, flags, uptimeMs, fanPct |
 | `H` | both ways | 1 Hz | none |
 | `C` | ESP32 -> Mega | on demand | commandId, type, value10, expiresAt |
 | `A` | Mega -> ESP32 | per C | commandId, accepted(0/1), reasonCode |
@@ -77,6 +78,13 @@ independent PowerShell reference implementation).
 - `fault` = Mega FaultCode: 0 NONE, 1 SENSOR, 2 OVERTEMP, 3 HEATER_NO_RISE,
   4 THERMAL_RUNAWAY, 5 COLD_EXTRUSION, 6 WATCHDOG.
 - `flags` = reserved (0 today).
+- `fanPct` = the fan percentage the Mega is ACTUALLY driving (0..100, after
+  the safety floor in `fan.cpp`), appended after `uptimeMs`. It is additive:
+  the version stays 1, an older Mega omits it and the gateway then reports no
+  fan speed (never 0 %), and an older gateway stops parsing after `uptimeMs`
+  and ignores it. The gateway publishes it as `fanSpeed` (first-class percent)
+  together with `fanState` = `fanPct > 0`; for one release it also mirrors the
+  value into `extra.fanPercent` so pre-upgrade web builds keep showing it.
 - `value10` = command value * 10 (integer wire format; 0 when the command
   takes no value).  For `setMotorSpeed` this is **steps/s** x 10 (the gateway
   has already converted the percent it received).  `expiresAt` = epoch seconds; the Mega NACKs

@@ -201,7 +201,7 @@
 // TEST_MODE=1 disables the heater drive and the motor entirely and enables
 // PING/UART_TEST/CRC_TEST/TELEMETRY_TEST/COMMAND_TEST keyword replies on
 // Serial (USB) and Serial1.  Use it for communication-only bench tests.
-#define TEST_MODE            1
+#define TEST_MODE            0
 
 // --- Operation mode -------------------------------------------------------
 // Default REMOTE_CONTROLLED: at boot the machine stays IDLE (heater OFF,

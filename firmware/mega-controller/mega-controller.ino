@@ -299,9 +299,13 @@ static void sendTFrame(uint32_t nowMs)
     uint8_t fault = (uint8_t)safetyFaultCode();
     uint8_t flags = 0;
 
+    /* The applied fan percent is what the L298N is actually driving, after
+     * the safety floor in fan.cpp — the real value, not the request. */
+    int32_t fanPct = (int32_t)(fanAppliedPercent() + 0.5f);
+
     int n = protocolBuildTelemetry(frame, (int)sizeof(frame), txSeq,
                                    temp10, setpoint, dutyPct, state, steps,
-                                   fault, flags, uptimeMs);
+                                   fault, flags, uptimeMs, fanPct);
     if (n <= 0 || n >= (int)sizeof(frame)) return;
     if (Serial1.availableForWrite() < n) return; // drop, never block
     Serial1.write((const uint8_t *)frame, (size_t)n);
@@ -450,7 +454,8 @@ static void testModeTick(void)
                 char f[MAX_FRAME_BYTES];
                 int n = protocolBuildTelemetry(f, (int)sizeof(f), txSeq,
                                                2450, 245, 50, 3, 500.0f, 0, 0,
-                                               uptimeMs);
+                                               uptimeMs,
+                                               (int32_t)(fanAppliedPercent() + 0.5f));
                 if (n > 0) { Serial1.write((const uint8_t *)f, n); txSeq++;
                              Serial.println("TELEMETRY_TEST_SENT"); }
             }

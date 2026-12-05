@@ -245,16 +245,16 @@ int protocolBuildTelemetry(char *buf, int maxLen, uint8_t seq,
                            int32_t temp10, int32_t setpoint, int32_t duty,
                            int32_t state, float stepsPerSec,
                            uint8_t activeFault, uint8_t flags,
-                           uint32_t uptimeMs)
+                           uint32_t uptimeMs, int32_t fanPct)
 {
     if (!buf || maxLen < MAX_FRAME_BYTES) return -1;
     int n = snprintf(buf, (size_t)maxLen,
-                     "$3W,%d,T,%u,%ld,%ld,%ld,%ld,%ld,%u,%u,%lu",
+                     "$3W,%d,T,%u,%ld,%ld,%ld,%ld,%ld,%u,%u,%lu,%ld",
                      PROTOCOL_VERSION, (unsigned)seq,
                      (long)temp10, (long)setpoint, (long)duty, (long)state,
                      (long)(int32_t)(stepsPerSec + 0.5f),
                      (unsigned)activeFault, (unsigned)flags,
-                     (unsigned long)uptimeMs);
+                     (unsigned long)uptimeMs, (long)fanPct);
     return frameAppendCrc(buf, maxLen, n);
 }
 

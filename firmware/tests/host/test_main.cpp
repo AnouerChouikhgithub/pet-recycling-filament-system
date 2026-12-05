@@ -187,11 +187,13 @@ static void testBuilders(void)
     section("frame builders (Mega -> ESP32)");
     char buf[MAX_FRAME_BYTES];
 
-    const char *expect = "$3W,1,T,0,2450,245,20,3,500,0,0,1000*";
+    /* T now carries the applied fan percent as a final field; the CRC below is
+     * also the documented vector in docs/uart-protocol.md. */
+    const char *expect = "$3W,1,T,0,2450,245,20,3,500,0,0,1000,100*4139\r\n";
     int n = protocolBuildTelemetry(buf, sizeof(buf), 0, 2450, 245, 20, 3,
-                                   500.0f, 0, 0, 1000UL);
+                                   500.0f, 0, 0, 1000UL, 100);
     CHECK(n > 0);
-    CHECK(strncmp(buf, expect, strlen(expect)) == 0);
+    CHECK(strcmp(buf, expect) == 0);
     CHECK(strcmp(buf + n - 2, "\r\n") == 0);
     CHECK(n < MAX_FRAME_BYTES);
 

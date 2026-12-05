@@ -25,6 +25,7 @@ TEST_MODE 1 and the heater cartridge and stepper are unplugged.
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -85,6 +86,8 @@ class Bench:
         self.esp = U.Reader("ESP32", esp_port, 115200, self.esp_log)
         self.mega.start()
         self.esp.start()
+        self.token = None
+        self.machine = "3awedlou-001"
         print("# logs: %s | %s" % (self.mega_log, self.esp_log), flush=True)
         print("# settling %.0f s ..." % U.SETTLE_S, flush=True)
         time.sleep(U.SETTLE_S)
@@ -98,12 +101,30 @@ class Bench:
 
     def fan_step(self, pct, dwell=0.0):
         m = self.mega.mark()
+        sent_at = time.monotonic()
         cid, acc, rsn, lines = U.send_and_ack(self.esp, "SEND fan %s" % pct)
+        # Only accept a Mega line printed AFTER the command was sent: the first
+        # line since the mark can predate it and show the old duty.
         row = None
         deadline = time.time() + 3.0
         while time.time() < deadline:
-            row = self.mega_row(m)
-            if row:
+            rows = []
+            for t, txt in self.mega.since(m):
+                if t <= sent_at:
+                    continue
+                mm = re.search(U.MEGA_DEBUG_RE, txt)
+                if mm:
+                    rows.append({
+                        "line": txt,
+                        "state": int(mm.group(1)),
+                        "temp10": int(mm.group(2)),
+                        "duty10": int(mm.group(3)),
+                        "steps": int(mm.group(4)),
+                        "fault": int(mm.group(5)),
+                        "fan": int(mm.group(6)),
+                    })
+            if rows:
+                row = rows[-1]
                 break
             time.sleep(0.1)
         if dwell:
@@ -197,6 +218,70 @@ class Bench:
                    "PASS" if row["state"] == 0 and row["fault"] == 0 else "FAIL"),
                   flush=True)
 
+    # ------------------------------------------------------------- D helpers
+    def load_token(self, path):
+        self.token = read_token(path)
+        print("# token loaded: %d chars" % len(self.token), flush=True)
+
+    def machine_uuid(self):
+        """The API addresses machines by UUID; the bench knows the identifier."""
+        code, body, _raw = api("GET", "/api/machines", self.token)
+        if isinstance(body, dict):
+            for item in body.get("data") or []:
+                if item.get("identifier") == self.machine:
+                    return item.get("id")
+        print("# machine %s not found (GET /api/machines http %s)" %
+              (self.machine, code), flush=True)
+        return None
+
+    def post_command(self, command, value):
+        if not self.token:
+            print("# no token loaded (use: tok <file>)", flush=True)
+            return
+        m = self.mega.mark()
+        body = {"command": command}
+        if value not in (None, ""):
+            try:
+                body["value"] = int(value)
+            except ValueError:
+                body["value"] = value
+        uuid = self.machine_uuid()
+        if not uuid:
+            return
+        code, _b, raw = api("POST", "/api/machines/%s/commands" % uuid,
+                            self.token, body)
+        print("# POST %s body=%s -> http %s" % (command, json.dumps(body), code),
+              flush=True)
+        print("# POST raw: %s" % (raw or "")[:600], flush=True)
+        time.sleep(2.0)
+        row = self.mega_row(m)
+        print("# POST mega: %s" % (row["line"] if row else "NO DEBUG LINE"),
+              flush=True)
+        code, _b, raw = api("GET", "/api/machines/%s" % uuid, self.token)
+        print("# GET machine -> http %s %s" % (code, (raw or "")[:700]), flush=True)
+
+    def get_json(self, path):
+        if not self.token:
+            print("# no token loaded (use: tok <file>)", flush=True)
+            return
+        code, _b, raw = api("GET", path, self.token)
+        print("# GET %s -> http %s %s" % (path, code, (raw or "")[:900]), flush=True)
+
+    def reset_force(self):
+        """Pulse DTR on the Mega's USB-serial bridge: a hardware reset."""
+        print("# forcing Mega reset via DTR ...", flush=True)
+        m = self.mega.mark()
+        self.mega.ser.dtr = True
+        time.sleep(0.25)
+        self.mega.ser.dtr = False
+        time.sleep(1.5)
+        boot = [t for _t, t in self.mega.since(m) if "Boot complete" in t]
+        for t in boot[:2]:
+            print("# reset boot: %s" % t, flush=True)
+        row = self.mega_row(m)
+        print("# reset fan: %s" % (row["line"] if row else "NO DEBUG LINE"),
+              flush=True)
+
     # ------------------------------------------------------------------ E
     def soak(self, minutes, token, machine):
         print("# ===== PHASE E soak %d min =====" % minutes, flush=True)
@@ -288,6 +373,15 @@ def main():
                 elif cmd.startswith("soak "):
                     parts = cmd.split()
                     b.soak(int(parts[1]), read_token(parts[2]), parts[3])
+                elif cmd.startswith("tok "):
+                    b.load_token(cmd.split()[1])
+                elif cmd.startswith("post "):
+                    parts = cmd.split()
+                    b.post_command(parts[1], parts[2] if len(parts) > 2 else None)
+                elif cmd.startswith("get "):
+                    b.get_json(cmd.split(None, 1)[1])
+                elif cmd == "reset-force":
+                    b.reset_force()
                 elif cmd.startswith("d "):
                     token = read_token(cmd.split()[1])
                     code, body, raw = api("GET", "/api/machines", token)

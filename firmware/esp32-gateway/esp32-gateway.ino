@@ -161,6 +161,7 @@ typedef struct {
     int32_t stepsPerSec;     // stepper rate
     uint8_t fault;           // Mega FaultCode
     uint32_t uptimeMs;
+    int16_t fanPct;          // applied fan percent 0..100, -1 = not reported
 } MegaTelemetry;
 
 static MegaTelemetry mega;
@@ -374,7 +375,9 @@ static void publishStatus(bool online)
  * Telemetry publish (finding G10: real implementation).  Only fresh
  * validated Mega data is published; stale data never goes out as live.
  * Backend contract fields ONLY (docs/mqtt-contract.md): temperature,
- * targetTemperature, heaterState, motorState, motorSpeed, status.
+ * targetTemperature, heaterState, motorState, motorSpeed, status, plus the
+ * fan state and the APPLIED fan percent (extra.fanPercent) when the Mega
+ * reports it.  A fan speed is never published when it was not reported.
  * ----------------------------------------------------------------------- */
 static uint32_t lastTelemetryMs = 0;
 
@@ -388,16 +391,29 @@ static void sendTelemetry(void)
     /* motorSpeed is PERCENT 0-100 in the shared contract: the Mega
      * reports steps/s, the gateway converts (only here). */
     int motorPercent = motorStepsToPercent((float)mega.stepsPerSec);
-    char json[256];
+    /* fanState is the Mega's applied fan output; extra.fanPercent carries the
+     * percentage the shared contract has no first-class column for yet. */
+    char fanJson[96];
+    fanJson[0] = '\0';
+    if (mega.fanPct >= 0) {
+        /* fanSpeed is the first-class channel; extra.fanPercent is kept for one
+         * release so an older web build still shows the value. */
+        snprintf(fanJson, sizeof(fanJson),
+                 "\"fanState\":%s,\"fanSpeed\":%d,\"extra\":{\"fanPercent\":%d},",
+                 (mega.fanPct > 0) ? "true" : "false",
+                 (int)mega.fanPct, (int)mega.fanPct);
+    }
+    char json[320];
     int n = snprintf(json, sizeof(json),
         "{\"temperature\":%.1f,\"targetTemperature\":%.1f,"
         "\"heaterState\":%s,\"motorState\":%s,\"motorSpeed\":%d,"
-        "\"status\":\"%s\"}",
+        "%s\"status\":\"%s\"}",
         mega.temp10 / 10.0,
         (double)mega.setpoint,
         (mega.dutyPct > 0) ? "true" : "false",
         (mega.stepsPerSec > 0) ? "true" : "false",
         motorPercent,
+        fanJson,
         statusFromState(mega.state, mega.fault));
     if (n < 0 || n >= (int)sizeof(json)) {
         Serial.println("[TEL] JSON overflow (bug)");
@@ -804,7 +820,16 @@ static void parseFrame(char *f)
         mega.state = (uint8_t)v[3];
         mega.stepsPerSec = v[4];
         mega.fault = (uint8_t)v[5];
-        mega.uptimeMs = (uint32_t)strtoul(q, NULL, 10);
+        /* uptime is the last REQUIRED field; the applied fan percent is an
+         * optional appended field, so an older Mega (no fanPct) still parses
+         * and simply reports no fan speed. */
+        char *afterUptime = NULL;
+        mega.uptimeMs = (uint32_t)strtoul(q, &afterUptime, 10);
+        mega.fanPct = -1;
+        if (afterUptime != NULL && *afterUptime == ',') {
+            long fan = strtol(afterUptime + 1, NULL, 10);
+            if (fan >= 0 && fan <= 100) mega.fanPct = (int16_t)fan;
+        }
         mega.valid = true;
         mega.frameMs = millis();
         lastMegaFrameMs = mega.frameMs;

@@ -61,6 +61,22 @@ arduino-cli upload -p <ESP32_COM_PORT> --fqbn esp32:esp32:esp32 firmware\esp32-g
 arduino-cli monitor -p <ESP32_COM_PORT> --config 115200
 ```
 
+If the runner's broker address differs from `MQTT_BROKER_HOST` in `secrets.h`
+(the bench PC moves), add the documented override to BOTH build and upload —
+`arduino-cli upload` rejects `--build-property`, so compile to a directory and
+upload that directory:
+
+```bat
+arduino-cli compile --fqbn esp32:esp32:esp32 ^
+  --build-property "compiler.cpp.extra_flags=-DMQTT_BROKER_HOST_Q=192.168.1.109" ^
+  --output-dir build\esp32 firmware\esp32-gateway
+arduino-cli upload -p <ESP32_COM_PORT> --fqbn esp32:esp32:esp32 ^
+  --input-dir build\esp32 firmware\esp32-gateway
+```
+
+A build without the override silently dials the stale address and the console
+loops `[MQTT] disconnected, reason 0` while Wi-Fi and UART stay healthy.
+
 Debug serial (USB): **115200 baud**.  Expected boot log: `[BOOT]
 3awedlou esp32-gateway`, then `[WIFI] connecting...` (or the DEGRADED
 notice when secrets.h is absent).
