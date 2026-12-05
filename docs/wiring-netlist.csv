@@ -1,0 +1,79 @@
+id,from_part,from_pin,to_part,to_pin,net,status,notes
+W01,PS12,12V,SW1,IN,12V_SW,RECOMMENDED,Master switch between supply + and the fuse; TBD whether fitted
+W02,SW1,OUT,F1,IN,12V_SW,RECOMMENDED,Main fuse; rating TBD
+W03,F1,OUT,RAIL12,IN,12V_RAIL,RECOMMENDED,Without switch/fuse the supply goes straight to the +12 V rail (state today)
+W04,RAIL12,+,BTS7960,B+,12V_RAIL,FITTED,Heater H-bridge motor supply
+W05,RAIL12,+,DRV8825,VMOT,12V_RAIL,FITTED,Stepper driver motor supply
+W06,RAIL12,+,L298N,12V,12V_RAIL,FITTED,Fan driver motor supply
+W07,RAIL12,+,BUCK,IN+,12V_RAIL,FITTED,Buck input
+W08,PS12,0V,RAILGND,-,GND,FITTED,Supply negative is the GND rail
+W09,RAILGND,-,BTS7960,B-,GND,FITTED,Power ground of the H-bridge
+W10,RAILGND,-,DRV8825,GND,GND,FITTED,Stepper driver ground
+W11,RAILGND,-,L298N,GND,GND,FITTED,Fan driver ground
+W12,RAILGND,-,BUCK,IN-,GND,FITTED,Buck input return
+W13,RAILGND,-,MEGA,GND,GND,FITTED,Mega ground (also the 5 V reference)
+W14,BUCK,OUT+,MEGA,DC_IN_PLUS,8V_TBD,FITTED,Output set to about 8 V; TBD confirm on the bench
+W15,BUCK,OUT-,MEGA,DC_IN_MINUS,GND,FITTED,Mega DC jack return
+W16,RAIL12,+,CAP1,+,12V_RAIL,FITTED,Large electrolytic across the rail close to DRV8825 VMOT; value TBD
+W17,CAP1,-,RAILGND,-,GND,FITTED,Capacitor ground leg
+W18,ESP32,GND,RAILGND,-,GND,FITTED,Only GND is shared; ESP32 runs on its own USB supply
+W19,RAIL5V,+,BTS7960,VCC,+5V,FITTED,Logic supply from the Mega 5 V rail
+W20,RAILGND,-,BTS7960,GND,GND,FITTED,Logic ground of the H-bridge
+W21,MEGA,D10,BTS7960,R_EN,SIG_HEATER_EN,FITTED,R_EN right side enable
+W22,MEGA,D11,BTS7960,L_EN,SIG_HEATER_EN,FITTED,L_EN left side enable
+W23,MEGA,D12,BTS7960,LPWM,SIG_HEATER_PWM,FITTED,LPWM left side PWM
+W24,MEGA,D13,BTS7960,RPWM,SIG_HEATER_PWM,FITTED,RPWM right side PWM
+W25,BTS7960,R_IS,NC,-,NC,FITTED,Left unconnected
+W26,BTS7960,L_IS,NC,-,NC,FITTED,Left unconnected
+W27,BTS7960,M+,TF1,IN,HEATER_A,RECOMMENDED,Thermal fuse or cutoff in series with the heater; TBD whether fitted
+W28,TF1,OUT,HEATER,+,HEATER_A,RECOMMENDED,Temperature rating TBD
+W29,BTS7960,M-,HEATER,-,HEATER_B,FITTED,Heater cartridge return
+W30,MEGA,D2,DRV8825,DIR,SIG_STEP_DIR,FITTED,Stepper direction
+W31,MEGA,D3,DRV8825,STEP,SIG_STEP_PULSE,FITTED,Stepper step pulses
+W32,MEGA,D4,DRV8825,SLP,SIG_STEP_CFG,FITTED,SLP and RES tied together
+W33,DRV8825,SLP,DRV8825,RES,SIG_STEP_CFG,FITTED,Tied pair on one Mega pin
+W34,MEGA,D5,DRV8825,MS1,SIG_STEP_CFG,FITTED,Microstep select bit 1
+W35,MEGA,D6,DRV8825,MS2,SIG_STEP_CFG,FITTED,Microstep select bit 2
+W36,MEGA,D7,DRV8825,MS3,SIG_STEP_CFG,FITTED,Microstep select bit 3
+W37,RAIL5V,+,DRV8825,VDD,+5V,FITTED,Driver logic supply
+W38,DRV8825,ENA,NC,-,NC,FITTED,Left unconnected; driver is always enabled
+W39,DRV8825,1A,STEPPER,A+,COIL_A,FITTED,Motor coil A
+W40,DRV8825,1B,STEPPER,A-,COIL_A,FITTED,Motor coil A
+W41,DRV8825,2A,STEPPER,B+,COIL_B,FITTED,Motor coil B
+W42,DRV8825,2B,STEPPER,B-,COIL_B,FITTED,Motor coil B
+W43,RAIL5V,+,NTC,TOP,THERM_SUPPLY,FITTED,Thermistor top leg to the Mega 5 V rail
+W44,NTC,BOT,MEGA,A7,THERM_SENSE,FITTED,Thermistor about 100 kOhm at 25 C; TBD confirm
+W45,NTC,BOT,R_4K7,1,THERM_SENSE,FITTED,Divider node is the same node as A7
+W46,R_4K7,2,RAILGND,-,GND,FITTED,4.7 kOhm; measure and confirm with a multimeter
+W47,MEGA,D44,L298N,ENA,SIG_FAN_A_PWM,FITTED,ENA PWM; on-board 5 V jumper removed
+W48,MEGA,D30,L298N,IN1,SIG_FAN_A_DIR,FITTED,Fan A direction
+W49,MEGA,D28,L298N,IN2,SIG_FAN_A_DIR,FITTED,Fan A direction
+W50,MEGA,D45,L298N,ENB,SIG_FAN_B_PWM,FITTED,ENB PWM; on-board 5 V jumper removed
+W51,MEGA,D26,L298N,IN3,SIG_FAN_B_DIR,FITTED,Fan B direction
+W52,MEGA,D24,L298N,IN4,SIG_FAN_B_DIR,FITTED,Fan B direction
+W53,L298N,OUT1,FAN_A,+,FAN_A,FITTED,Fan A motor output
+W54,L298N,OUT2,FAN_A,-,FAN_A,FITTED,Which fan is the hotend fan is TBD
+W55,L298N,OUT3,FAN_B,+,FAN_B,FITTED,Fan B motor output
+W56,L298N,OUT4,FAN_B,-,FAN_B,FITTED,Which fan is the hotend fan is TBD
+W57,L298N,5V,NC,-,NC,FITTED,On-board 5 V regulator not used; terminal left open
+W58,R_PU_ENA,1,RAIL5V,+,PULLUP_FAN_A,PLANNED,Value TBD (4.7 kOhm to 47 kOhm)
+W59,R_PU_ENA,2,L298N,ENA,SIG_FAN_A_PWM,PLANNED,Same node as Mega D44
+W60,R_PU_IN1,1,RAIL5V,+,PULLUP_FAN_A,PLANNED,Value TBD (4.7 kOhm to 47 kOhm)
+W61,R_PU_IN1,2,L298N,IN1,SIG_FAN_A_DIR,PLANNED,Same node as Mega D30
+W62,R_PU_ENB,1,RAIL5V,+,PULLUP_FAN_B,PLANNED,Value TBD (4.7 kOhm to 47 kOhm)
+W63,R_PU_ENB,2,L298N,ENB,SIG_FAN_B_PWM,PLANNED,Same node as Mega D45
+W64,R_PU_IN3,1,RAIL5V,+,PULLUP_FAN_B,PLANNED,Value TBD (4.7 kOhm to 47 kOhm)
+W65,R_PU_IN3,2,L298N,IN3,SIG_FAN_B_DIR,PLANNED,Same node as Mega D26
+W66,R_PD_IN2,1,L298N,IN2,SIG_FAN_A_DIR,PLANNED,Value TBD (4.7 kOhm to 47 kOhm)
+W67,R_PD_IN2,2,RAILGND,-,GND,PLANNED,Pull-down
+W68,R_PD_IN4,1,L298N,IN4,SIG_FAN_B_DIR,PLANNED,Value TBD (4.7 kOhm to 47 kOhm)
+W69,R_PD_IN4,2,RAILGND,-,GND,PLANNED,Pull-down
+W70,MEGA,D18,R_1K,1,UART_MEGA_TX,FITTED,TX1 to the 1 kOhm / 2 kOhm divider
+W71,R_1K,2,J_UART,A,UART_DIV_NODE,FITTED,Junction J
+W72,J_UART,A,ESP32,GPIO16,UART_TO_ESP,FITTED,ESP32 UART1 RX
+W73,J_UART,A,R_2K,1,UART_DIV_NODE,FITTED,Divider lower leg to GND
+W74,R_2K,2,RAILGND,-,GND,FITTED,2 kOhm
+W75,ESP32,GPIO17,R_330,1,UART_FROM_ESP,FITTED,ESP32 UART1 TX
+W76,R_330,2,MEGA,D19,UART_MEGA_RX,FITTED,RX1 through 330 Ohm
+W77,ESP32,USB,NC,-,NC,FITTED,Own USB supply; never tie to the Mega 5 V rail
+W78,MEGA,5V,RAIL5V,+,+5V,FITTED,The Mega 5 V pin is the source of the +5 V logic rail

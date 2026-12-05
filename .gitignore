@@ -1,0 +1,24 @@
+# credentials - NEVER commit or print
+secrets.h
+firmware/esp32-gateway/secrets.h
+
+# build output
+build/
+*.hex
+*.elf
+*.bin
+.vscode/
+.DS_Store
+Thumbs.db
+
+# bench logs and ad-hoc compile output (never commit)
+firmware/tests/logs/
+compile-*.txt
+compile-out.txt
+
+# host unit test binaries (the runner builds into a temp dir; ignore in-tree builds)
+firmware/tests/host/host-tests
+firmware/tests/host/host-tests.exe
+
+# Python bytecode from the docs generators
+__pycache__/

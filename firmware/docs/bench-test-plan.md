@@ -1,0 +1,415 @@
+# Bench Test Plan (UNTESTED on hardware)
+
+Staged pass/fail criteria; never skip a stage.  Build/flash commands and
+wiring: docs/BUILD-AND-TEST.md.  Protocol reference: docs/uart-protocol.md.
+
+Tests 0-6 carry a dated result measured on real hardware (2026-12-01).
+The 15-test suite below adds the fan, temperature and control-path results
+(2026-12-02/03).  Tests 7-12 of the staged list (MQTT, backend, actuators)
+are still planned, not executed.  Never mark a test PASS without its
+observed output; the evidence is in firmware/docs/SESSION-STATUS.md and
+firmware/tests/logs/.
+
+## 2026-12-03 tethered run with 12 V ON (fans powered) - PARTIAL
+
+Mega COM14 (9600), ESP32 COM13 (115200), TEST_MODE 1 on both, machine 12 V
+**ON**, heater cartridge and stepper **unplugged** (owner-confirmed in the
+gate).  Session logs: `bench_20261203_033709_mega.log` /
+`bench_20261203_033709_esp32.log`.  Opening the USB ports reset both boards
+once at 03:37:10 (`Boot complete`, `[BOOT] 3awedlou esp32-gateway`) - that
+reset belongs to the port open, not to the firmware.
+
+| Step | Result | Evidence (real output) | Owner (physical) |
+|---|---|---|---|
+| B boot | PASS | `Boot complete: heater OFF, motor stopped, state IDLE.` then `mode=REMOTE ... TEST_MODEstate=0 temp=167 dC duty=0 steps=0 fault=0 fan=100` (line truncated at `TEST_MODE`, known buffer limit) | - |
+| B CRC | PASS | `CRC_TEST FFFF A12B 29B1` on Mega and ESP32 | - |
+| B frames 30 s | PASS | `STATS frames=98 badCrc=0 malformed=0`, 34 -> 98 (+64), badCrc +0 | - |
+| B temperature pairing | PASS | 10/10 pairs, worst abs delta **0 dC** (inside one ADC step) | - |
+| B setpoint 245 | PASS | `[ACK] t1 accepted=1 reason=0` | - |
+| B setpoint 300 | PASS | `[ACK] t2 accepted=0 reason=3` | - |
+| F2 fan 100 | FAIL | `[ACK] t3 accepted=1 reason=0`, `fan=100` | both fans completely off / not turning |
+| F3 fan 50 | FAIL | `[ACK] t15 accepted=1 reason=0`, `fan=50` (after a 2 s settle; the first capture read a pre-command line) | fans off |
+| F4 fan 30 | FAIL | `[ACK] t5 accepted=1 reason=0`, `fan=30` | fans off |
+| F5 fan 20 | FAIL | `[ACK] t6 accepted=1 reason=0`, `fan=20` | fans off |
+| F6 fan 5 | PASS (policy) | `[ACK] t7 accepted=1 reason=0`, `fan=20` (floor) | fans off |
+| F7 fan 0 | PASS (policy) | `[ACK] t8 accepted=1 reason=0`, `fan=0` | fans off (no change audible/visible) |
+| F8 fan 100 | FAIL | `[ACK] t9 accepted=1 reason=0`, `fan=100` | fans off |
+| F9 fan 101 / -1 | PASS | `[ACK] t10 accepted=0 reason=3`, `[ACK] t11 accepted=0 reason=3`, `fan=100` unchanged | - |
+| F10 floor on start | PASS | `fan 30` -> `fan=30`; `start` -> `state=1 fan=100 duty=0 steps=0`; `stop` -> `state=0 fan=30` | fans off |
+| F13 reset (fan 100 held) | NOT RUN | two reset presses produced **no** `Boot complete` and no line break; only the 03:37:10 boot exists | owner pressed the Mega reset twice |
+| D API path | NOT RUN | no usable API credential was available on the bench PC | - |
+| E soak 20 min | NOT RUN | depends on D | - |
+| F untethered | NOT RUN | depends on D/E (API/web only, no serial) | - |
+
+During the whole 9-minute session the ESP32 logged one `[MQTT] connected`, no
+disconnect/lost line, no `LINK FAULT`, no second boot; `frames=1132,
+badCrc=0, malformed=0` at 03:46:30.  The Mega reported `state=0 fault=0` on
+every line and never reset.
+
+**Fan finding.**  The Mega applies the requested duty (`fan=100` at boot and
+after `SEND fan 100`), yet both fans are dead at every duty.  Nothing in the
+firmware path is implicated by this run: `state=0`, `fault=0`, sensor valid,
+16.7 C.  The suspect is downstream of the Mega (L298N 12 V feed, the 5 V
+enable jumper, or the fan plugs), and it cannot be confirmed without a
+meter.  All fan steps below 100 % were therefore physically indistinguishable.
+
+## 15 bench tests, measured 2026-12-02/03 (no machine power)
+
+Mega COM14 (USB console 9600), ESP32 COM13 (USB console 115200), TEST_MODE 1
+on both, 12 V supply OFF, heater cartridge / stepper / fans unpowered.  Run
+with `firmware/tests/uart_link_test.py` (tests 1-13), then `--link-loss` for
+test 14.  Logs: `uart_link_20261202_233619_*` (main suite, 20 min 45 s) and
+`uart_link_20261203_001129_*` (link loss).
+
+| # | Test | Result | Evidence (serial line) |
+|---|---|---|---|
+| 1 | CRC vectors | PASS | `CRC_TEST FFFF A12B 29B1` on both boards |
+| 2 | Mega -> ESP32 | PASS | `frames 72 -> 86, badCrc +0`; `ageMs=657` (< 2000) |
+| 3 | ESP32 -> Mega | PASS | `hbRx +10, frames +10, badCrc +0` |
+| 4 | temperature consistency | FAIL | `10/10 samples, worst abs delta 7 dC` (0.7 C, limit 0.5 C) |
+| 5 | temperature noise 300 s | PASS | `n=300 mean=160.9 dC (16.09 C) min=160 max=167 std=0.23 dC maxjump=7 dC` |
+| 6 | valid setpoint 245 C | PASS | `[ACK] t1 accepted=1 reason=0` |
+| 7 | out of range 300 C | PASS | `[ACK] t2 accepted=0 reason=3` |
+| 8 | fan applied values | PASS | `fan 0 applied=0; 5 -> 20; 20 -> 20; 50 -> 50; 100 -> 100`, all `accepted=1 reason=0` |
+| 9 | fan invalid values | PASS | `[ACK] t8 accepted=0 reason=3` (101); `[ACK] t9 accepted=0 reason=3` (-1) |
+| 10 | fan safety floor | PASS | `fan 30 applied=30; start accepted=1; state=1 fan=100; stop accepted=1`, every non-IDLE line has `fan=100` |
+| 11 | speed command | FAIL | `speed 50 accepted=1 reason=0`, `max abs steps 0`; `speed 0 accepted=0 reason=3`; `speed 101 accepted=1 reason=0` |
+| 12 | start/pause/resume/stop | PASS | `start 1/0, pause 0/2, resume 0/2, stop 1/0; duty10 max=0, steps max=0, states=[0,1]` |
+| 13 | stability 600 s | PASS | `esp frames +1204, badCrc +0, malformed +0, linkFaults +0, reboots esp=0 mega=0, mega badCrc +0, hbRx +602, age 487 ms` |
+| 14 | link loss (GPIO16 out 10 s) | PASS | `[UART] LINK FAULT: no frames from Mega` 00:12:11.554 -> `[UART] link restored` 00:12:18.528; Mega `frames 48 -> 50` |
+| 15 | sensor-open fan floor | NOT RUN | A7 read the invalid sentinel `temp=-2731` (-273.15 C, open/shorted divider) before the test, so there was no valid probe to unplug |
+
+Two failures, both analysed from the logs and neither a safety regression:
+
+- **Test 4 (temperature consistency).**  10/10 samples were compared and the
+  worst difference was 7 dC (0.7 C) against the 0.5 C criterion.  The Mega
+  debug line is a FRESH reading while the ESP32 reports the last T frame,
+  which can be up to 1 s old; at 16 C one ADC step is 0.7 C and test 5 shows
+  the reading dithering over exactly that span (`min=160 max=167`,
+  `maxjump=7`).  So the 0.7 C is one LSB of ageing/quantisation, not a
+  parsing error: the parsed values agree to the digit (`Mega 160 / ESP32
+  160`).  The criterion is tighter than the sensor resolution at this
+  temperature - either allow one ADC step (10 dC) or compare the ESP32 value
+  with the T frame it actually holds.
+- **Test 11 (speed 101).**  `SEND speed 101` was ACCEPTED (`reason=0`).  The
+  SEND keywords call `sendCommandFrame()` directly, so they bypass the
+  gateway-side range pre-filter that the MQTT path runs, and the Mega CLAMPS
+  `setMotorSpeed` above `MAX_STEPS_PER_SEC` instead of NACKing it (2500
+  steps/s = 100 %, so nothing overspeeds).  `speed 0` is correctly rejected
+  (`reason=3`).  Contract deviation, not a hazard: consider rejecting
+  > 100 % in `stateMachineApplyCommand` (or running the same pre-filter on
+  the SEND path).  Test 11 also confirmed `steps=0` throughout (TEST_MODE).
+
+Test 14 note: the Mega was already in `state=6 / fault=1` (open A7) for that
+run, so its `fan=100` is the SENSOR-fault floor, not the link-loss floor, and
+its "pause on link loss" policy could not be observed from FAULT.  Re-run
+this test with a healthy probe before trusting the link-loss pause.
+
+## Tomorrow's bench checklist (order is mandatory)
+
+Two boards, one multimeter, one bench supply with the heater **off and
+unplugged** until step 4.  `TEST_MODE` stays **1** on both sketches for
+steps 0-9.  Record the observed serial line for every box you tick; an
+unticked box is NOT a pass.
+
+### 0. Power OFF - wiring checks (multimeter only, nothing powered)
+
+- [ ] Boards and PSU unplugged/USB removed; heater cartridge disconnected.
+- [ ] Thermistor series resistor measured: **4.7 kOhm** (code value
+      `THERMISTOR_SERIES_OHMS = 4700.0f`).  Write the measured value down; if
+      it is not 4.7 k, stop and fix the value in `config.h` instead of
+      "tuning around it".
+- [ ] Thermistor unplugged: resistance across A7 to GND reads **4.7 kOhm**
+      (series leg only).  Plugged in at room temperature: ~**104.7 kOhm**.
+- [ ] Continuity: A7 node -> thermistor -> 5 V; A7 node -> 4.7 k -> GND.
+      No short from A7 to 5 V or GND.
+- [ ] Mega TX1 (pin 18) -> 1k -> ESP32 GPIO16, with 2k from that junction to
+      GND.  **TXS0108E is NOT in the path.**
+- [ ] ESP32 GPIO17 -> 330 Ohm -> Mega RX1 (pin 19).  No 5 V pull-up.
+- [ ] Common GND ONLY between the boards (no shared 5 V, ESP32 on its own USB
+      or buck).
+- [ ] Heater bridge: LPWM (12) / RPWM (13) / R_EN (10) / L_EN (11) landed,
+      no short to 12 V; fuse present in the heater supply.
+- [ ] Stepper driver ENABLE/SLEEP and STEP/DIR/MS1-MS3 landed; driver model
+      confirmed **A4988** (owner-confirmed 2026-12-02; the `stepper.cpp`
+      microstep table is the A4988 one) and compared with
+      `README.md` -> "Stepper driver: A4988".
+- [ ] Nothing conductive on the heater block; fire extinguisher within reach.
+
+### 1. Logic power only - boot (TEST 1 / TEST 2)
+
+- [ ] Mega: `Boot complete: heater OFF, motor stopped, state IDLE.`, then
+      `state=0 duty=0`, no reset loop.
+- [ ] ESP32: `[BOOT] 3awedlou esp32-gateway`, `chip=ESP32-D0WD-V3 ...
+      psram=0`.
+- [ ] Idle voltage at the divider junction ~**3.3 V** with the link idle.
+
+### 2. Link (TEST 3 / TEST 4 / TEST 5 / TEST 6)
+
+- [ ] `CRC_TEST` -> `FFFF A12B 29B1` on both boards.
+- [ ] Mega `COUNTERS`: `hbRx` grows ~+10 per 10 s, `badCrc=0`.
+- [ ] ESP32 `STATS`: `temp10`/`setpoint` update, `ageMs` < 2000.
+- [ ] `SEND temp 245` -> `accepted=1 reason=0`; `SEND temp 300` -> `reason=3`;
+      `SEND fan 50` -> `accepted=1 reason=0` (fan command, see fan.cpp).
+- [ ] Speed contract: `SEND speed 50` -> the Mega's **periodic debug line**
+      (printed every control loop, `state=.. temp=.. duty=.. steps=.. fault=..`)
+      shows `steps=1250` (50 % x 25).  `COUNTERS` does NOT carry the speed: it
+      only prints frames/badCrc/framing/oversize/hbRx.  `SEND speed 0` is
+      rejected by the Mega (`reason=3`), and over MQTT the gateway rejects
+      0 % itself with a `command_rejected` event + `command_ack` reason 3.
+
+### 3. Thermistor reality check (TEST 3b - NEW)
+
+- [ ] With the probe at room temperature the Mega reports **~20-30 C** in the
+      debug line (`temp=<tenths> dC`, so 250 = 25.0 C).  A floating A7 pin
+      reports ~85-125 C: if you see that with the probe CONNECTED, stop, the
+      input is open.
+- [ ] **Cold-start gate, probe connected, machine cold.**  Power the Mega
+      with the probe at room temperature: the first debug lines show
+      `fault=0` and `SEND start` is accepted (`accepted=1`).  The gate needs
+      3 consecutive readings below `COLD_START_MAX_C` (60 C), i.e. under
+      ~1 s at the 200 ms loop period.
+- [ ] **Cold-start gate, A7 open/floating at boot.**  With nothing wired to
+      A7, power the Mega: the debug line reports `fault=0` (**no latch by
+      design**) but a temperature of ~85-125 C on a cold machine, and
+      `SEND start` answers `accepted=0`, reason **9 (NACK_UNHEALTHY)**.
+      It keeps refusing as long as the reading looks warm; reconnecting the
+      probe at ambient lets the gate pass by itself - no `clear` needed.
+- [ ] **Warm boot (power cycle while hot).**  Heat to ~200 C, switch off,
+      switch on with the probe still connected: `fault=0` (a warm but
+      plausible reading must NOT latch `FAULT_SENSOR`), and `SEND start` is
+      refused until the machine reads below 60 C, after which it is
+      accepted with no clear step.  A genuinely OPEN probe still latches
+      `FAULT_SENSOR` (reads at the rail), as in the unplug test below.
+- [ ] Warm the probe in your hand: the reading rises smoothly, no >20 C jump
+      per second (that would latch `FAULT_SENSOR`).
+- [ ] **Unplug the probe (sensor open).**  Expect: `fault=1` (`FAULT_SENSOR`)
+      latched, `state=6` (FAULT), heater drive stays off, and
+      `SEND start` answers `accepted=0` and the Mega reason is
+      **9 (NACK_UNHEALTHY)** - the machine must refuse to start.
+- [ ] **Short A7 to GND** (power off, jumper, power on): same fault + same
+      refusal, then remove the jumper.
+- [ ] Clearing is NOT a `SEND` keyword (the Mega side understands
+      `start|stop|pause|resume|temp|speed|fan` only).  After the probe is back
+      and the reading is plausible, send the `clear` command **over MQTT**
+      (the gateway forwards it) or as a direct UART `C` frame; expect
+      `accepted=1 reason=0` and the fault mask returning to 0 (nothing clears
+      by itself).
+
+### 4. GPIO17 (ESP32 TX) pull - link loss must pause (TEST 9b - NEW)
+
+- [ ] Machine running in REMOTE mode (`start` accepted, state RUNNING).
+- [ ] Pull the **GPIO17** wire (ESP32 -> Mega heartbeat path).  Within
+      **LINK_TIMEOUT_S = 5 s** (allow ~6 s for the 1 Hz heartbeat + 200 ms
+      loop) the Mega must go to `state=4` (**PAUSED**) and `steps=0`.
+- [ ] Plug it back: frames resume, no reset, heater regulation unchanged.
+- [ ] Note: with `TEST_MODE` = 1 the stepper can never move, so this proves
+      the *policy* only.  The physical "motor actually stops" check needs
+      `TEST_MODE` = 0 (step 8) - do not claim it before then.
+- [ ] Repeat by pulling **GPIO16** (Mega TX): the ESP32 raises
+      `[UART] LINK FAULT` after 6 s, telemetry stops, `uart_link_lost` is
+      published, then `[UART] link restored`.
+
+### 5. Wi-Fi / MQTT (TEST 7 / TEST 8 / TEST 9 / TEST 10 / TEST 11)
+
+- [ ] `secrets.h` present with identifier == MQTT username; nothing printed.
+- [ ] `[WIFI] connected`, `[MQTT] connected`, `subscribed: .../commands`.
+- [ ] Retained `{"online":true}` on `.../status`; kill the gateway -> LWT
+      `{"online":false}`.
+- [ ] Telemetry every 2 s, contract fields only, `motorSpeed` in **percent**.
+- [ ] `POST /api/machines/{id}/commands` `setTargetTemperature 245` ->
+      `command_ack accepted=true`, same `commandId` as the audit row.
+- [ ] Command expiry: send an envelope with a past `expiresAt` -> gateway
+      rejects, `command_ack reason=7`, nothing reaches the Mega.
+- [ ] Router off/on -> reconnect within ~30 s, no manual reset.
+
+### 6. Actuators LAST (TEST 12, TEST_MODE 0, supervised)
+
+- [ ] Only after every box above: flash `TEST_MODE` 0 builds, heater on a
+      dummy load / reduced supply, second thermometer fitted, fuse in place.
+- [ ] Motor only first: `start`, verify min/max speed clamps with
+      `setMotorSpeed` 5 % and 100 %, then the GPIO17 pull check from step 4
+      against a **really moving** motor.
+- [ ] Heater only: `setTargetTemperature` 100, verify rise, PID settle, soft
+      kill at setpoint + 2, hard latch at 260, `FAULT_HEATER_NO_RISE` when the
+      heater is disconnected.
+- [ ] Never leave the bench unattended at 245 C.
+
+---
+
+Observed on 2026-12-01 (Mega COM14, ESP32 COM13, TEST_MODE 1, heater and
+stepper power disconnected):
+
+- TEST 1: `Boot complete: heater OFF, motor stopped, state IDLE.`, then
+  `mode=REMOTE ... TEST_MODE=1`, `state=0 duty=0`, no reset loop.  The
+  boot line is truncated at `TEST_MODE` (debugPrint buffer limit).
+- TEST 2: `[BOOT] 3awedlou esp32-gateway`, `chip=ESP32-D0WD-V3 ...
+  psram=0 bytes`, no panic.  Wi-Fi connects; MQTT connects then drops
+  (no broker on this PC) - out of scope.
+- TEST 3: `CRC_TEST FFFF A12B 29B1` on both; Mega `hbRx +10` per 10 s
+  with `badCrc +0`; ESP32 sees Mega frames every second.
+- TEST 4: T frames parsed (`STATS ... ageMs=644`), MQTT publish NOT RUN.
+- TEST 5: `[ACK] t1 accepted=1 reason=0` for `SEND temp 245`.
+- TEST 6: `SEND temp 300` -> `reason=3`; `SEND fan 50` -> `reason=1`;
+  the MQTT-side expiry case was NOT RUN (no broker).
+- TEST 7-12: NOT RUN.
+
+## TEST 0 - Compilation
+
+- Objective: both sketches build with 0 errors on the real toolchain.
+- Command: see docs/BUILD-AND-TEST.md (no hardware needed).
+- Pass: `Sketch uses ... bytes` for both targets, no `error:`.
+- Fail: any compiler error - fix before touching hardware.
+- Safety: none (host only).  DONE 2026-12-01: both targets compile with
+  `--warnings more`, 0 errors (see docs/BUILD-AND-TEST.md).
+
+## TEST 1 - Mega boot (USB only, NO heater/stepper power) - PASS 2026-12-01
+
+- Connections: Mega USB only.  BTS7960 R_EN/L_EN unpowered, stepper
+  supply disconnected, heater load disconnected.
+- Expected serial (9600): `Boot complete: heater OFF, motor stopped,
+  state IDLE.` then `mode=REMOTE ...` and periodic
+  `state=0 temp=...C duty=0 ...` lines.
+- Pass: state stays 0 (IDLE), duty 0, no reset loop, LPWM/RPWM measure
+  0 V with a multimeter.
+- Failure symptoms: boot loop -> bootloader/WDT issue (keep WDT off);
+  garbage on serial -> baud mismatch (9600).
+- Safety: heater must NOT heat, motor must NOT move - if either does,
+  cut power and stop (wiring fault).
+
+## TEST 2 - ESP32 boot (USB only) - PASS 2026-12-01
+
+- Connections: ESP32 USB only (UART link optional; without secrets.h it
+  boots DEGRADED which is fine for the UART stages).
+- Expected serial (115200): `[BOOT] 3awedlou esp32-gateway`, DEGRADED
+  notice or `[WIFI] connecting to '...'`, no panic/abort traces.
+- Pass: boot completes, loop keeps running (watchdog fed - no
+  `Task watchdog got triggered` lines).
+- Failure symptoms: WDT panic backtrace -> something blocks loop();
+  bootloader loop -> strapping-pin conflict.
+
+## TEST 3 - UART physical link - PASS 2026-12-01
+
+- Connections: Mega TX1 (pin 18) -> 1k/2k divider -> ESP32 GPIO16;
+  ESP32 GPIO17 -> 330 Ohm -> Mega RX1 (pin 19); GND shared only.
+  STILL no actuator power.
+- Procedure: flash both (TEST_MODE=1 builds - set the flag, compile,
+  flash, then restore 0 afterwards).  From the ESP32 monitor type
+  `UART_TEST` (sends an H frame to the Mega) and `CRC_TEST` (expects
+  `FFFF A12B 29B1`).  Type `PING` on the Mega monitor.
+- Expected: the Mega monitor shows the H arriving
+  (`cmd`-free linkHeartbeat path; no `bad CRC` lines), the ESP32 monitor
+  shows T/H frames arriving (telemetry counters increase; after TEST 4
+  the `[UART]` prefix stays quiet = healthy).
+- Pass: H frames cross Mega->ESP32 and ESP32->Mega with no CRC errors.
+- Failure symptoms: nothing arrives -> TX/RX swapped or shifter missing;
+  `bad CRC` lines -> baud/garbling; framing errors -> broken GND.
+- Safety: communication only; actuators stay unpowered.
+
+## TEST 4 - Mega -> ESP32 telemetry - PARTIAL 2026-12-01
+
+- Same link.  TEST_MODE=1, type `TELEMETRY_TEST` on the Mega (sends one
+  T frame) or rely on the normal 1 Hz T frames.
+- Expected (ESP32 monitor + TEST 2 stats): T frames parsed; with Wi-Fi
+  configured, telemetry JSON on `.../telemetry` every 2 s with fresh
+  values only.
+- Pass: ESP32 publishes `{"temperature":...,"targetTemperature":...,
+  "heaterState":...,"motorState":...,"motorSpeed":...,"status":"..."}`.
+- Failure symptoms: no publish -> check topic/identifier == MQTT
+  username and the backend rate limit (2 msg/s); stale-data silence
+  after unplugging the link is CORRECT behaviour (uart_link_lost event).
+
+## TEST 5 - ESP32 -> Mega command (canned) - PASS 2026-12-01
+
+- TEST_MODE=1 on the ESP32: type `COMMAND_TEST` (sends a real C frame:
+  setTargetTemperature 245.0).
+- Expected: Mega monitor logs `cmd testcmd setTargetTemperature -> 
+  reason 0`; ESP32 monitor logs `[ACK] testcmd accepted=1 reason=0`.
+- Pass: reason 0 ACK received from the Mega.
+- Failure symptoms: no ACK -> RX path on one side (swap check from
+  TEST 3); reason != 0 -> decode with the reason table in
+  docs/uart-protocol.md (2 invalid state, 3 invalid value, 9 unhealthy).
+
+## TEST 6 - ACK correctness (negative cases) - PARTIAL 2026-12-01
+
+- Via MQTT or canned frames: send `setFan 50` (expect
+  `accepted=0 reason=1` NACK_UNSUPPORTED), `setTargetTemperature 300`
+  (expect reason=3 NACK_INVALID_VALUE), an unknown type (expect
+  reason=6 or a gateway-side `command_rejected` event), and a stale
+  expiresAt (expect gateway `expired` rejection - nothing reaches the
+  Mega).
+- Pass: every case produces the documented explicit rejection; nothing
+  is silently accepted or dropped without an event/ACK.
+- Safety: with heater power still OFF nothing can heat even on `start`.
+
+## TEST 7 - Wi-Fi resilience
+
+- With credentials configured: power the router down/up mid-run.
+- Expected: `[WIFI] lost` then periodic reconnect attempts (4 s cadence),
+  `[WIFI] connected`; MQTT reconnects with backoff; the loop never
+  blocks (watchdog stays fed).
+- Pass: recovery within ~30 s, no manual reset.
+
+## TEST 8 - MQTT connection
+
+- Local broker: `docker compose -f compose.mqtt.yaml up -d` (backend
+  repo), create the device user (identifier == username) with
+  bin/mqtt-user.ps1.
+- Expected (ESP32 monitor): `[MQTT] connected`, `subscribed:
+  3awedlou/machines/<identifier>/commands`, retained
+  `{"online":true}` visible with `mosquitto_sub -t '3awedlou/machines/+
+/status' -v`.
+- Pass: subscription active; killing the gateway publishes the retained
+  Last Will `{"online":false}`.
+- Failure symptoms: `rc=5`/auth refused -> username != identifier or
+  wrong password; connection refused -> broker not loopback-reachable
+  from the ESP32 (use the PC's LAN IP + firewall rule).
+
+## TEST 9 - MQTT telemetry to broker
+
+- `mosquitto_sub -t '3awedlou/machines/<identifier>/telemetry' -v`
+  while the machine runs.
+- Pass: 1 sample per 2 s, contract fields only.
+- Fail: rate-limit drops if faster; field typos rejected by the backend
+  TelemetryProcessor (watch the backend log).
+
+## TEST 10 - MQTT command end-to-end
+
+- `POST /api/machines/{id}/commands {"command":"setTargetTemperature",
+  "value":245}` with the backend running (`MQTT_ENABLED=true`), or
+  mosquitto_pub a v=1 envelope to `.../commands`.
+- Expected: `[CMD] forwarded to Mega` on the ESP32, an A frame from the
+  Mega, a `command_ack` event on `.../events` with the real accepted/
+  reason values (and reason=8 NACK_TIMEOUT if the Mega is unplugged -
+  which is itself a valid test).
+- Pass: commandId in the ack equals the one from the API/audit row.
+- Safety: heater power still OFF.
+
+## TEST 11 - Backend integration
+
+- Run `app:mqtt:consume`; verify telemetry rows appear and the command
+  audit records the dispatch; events are logged metadata-only.
+- Pass: end-to-end MQTT telemetry visible in the API/DB; ack events
+  logged (the ack schema stays informational until the backend adopts
+  it - documented).
+
+## TEST 12 - Safe actuator test (SUPERVISED, last)
+
+- Preconditions: tests 0-11 passed; heater on a DUMMY/resistive load or
+  reduced supply; second thermometer fitted; fuse + thermal cutoff in
+  the heater circuit; stepper unloaded or decoupled; fire-safe bench.
+- Sequence: (1) stepper only - `start` after preheating is bypassed by
+  running in LOCAL_AUTONOMOUS mode or after the machine reaches the
+  window; verify MIN/MAX speed clamps by setMotorSpeed 5 and 2500.
+  (2) heater only - setTargetTemperature 100 first, verify rise, PID
+  settle, soft over-temp kill at setpoint+2, hard latch at 260.
+  (3) fault injection: unplug the thermistor (heater must go OFF and
+  LATCH), short it, block the air path (heater-no-rise), stop the
+  heartbeat (motor stops in REMOTE mode).
+- Pass: every fault latches, the correct actuator is disabled, `start`
+  in FAULT returns NACK_UNHEALTHY/INVALID_STATE, cooling clears the
+  soft faults per the safety table.
+- Safety warning: real PET extrusion temperatures (245 C) cause burns
+  and fire.  Keep the extingusher at hand, never leave the bench
+  unattended, and never trust firmware-only limits over the thermal
+  fuse.
