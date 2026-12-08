@@ -1,0 +1,10 @@
+# open+capture COM14 2026-12-09T00:27:24, 6 s
+00:27:25.547 Boot complete: heater OFF, motor stopped, state IDLE.
+00:27:26.151 mode=REMOTE SIM_SENSOR=0 CTRL_LOOP_MS=200 WDT_ENABLE=0 TEST_MODEstate=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:27:26.761 state=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:27:27.365 state=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:27:27.987 state=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:27:28.605 state=0 temp=138 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:27:29.239 state=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:27:29.844 state=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:27:30.464 state=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100

@@ -173,7 +173,10 @@ run, so its `fan=100` is the SENSOR-fault floor, not the link-loss floor, and
 its "pause on link loss" policy could not be observed from FAULT.  Re-run
 this test with a healthy probe before trusting the link-loss pause.
 
-## Fan A/B tests (feat/controls-v2) - NOT RUN, no result yet
+## Fan A/B tests (feat/controls-v2) - NOT RUN (2026-12-09 run: telemetry link dead)
+
+See "2026-12-09 - controls-v2 flash session" at the end of this file for the
+run that was attempted and the reason the six steps could not be judged.
 
 Six new steps for the fan wiring semantics.  They need the two L298N channels
 on separate fan plugs, so the operator can see which channel moves.  Run them
@@ -505,3 +508,168 @@ stepper power disconnected):
   and fire.  Keep the extingusher at hand, never leave the bench
   unattended, and never trust firmware-only limits over the thermal
   fuse.
+
+## 2026-12-09 - controls-v2 flash session: ESP32 verified, Mega telemetry link dead
+
+Aim: flash commit `1615166` (`feat/controls-v2`) to the ESP32 and the Mega,
+then run bench tests 16-21.  What happened: both builds run on the boards, the
+per-channel fan commands reach the Mega and change its applied output, and the
+Mega -> ESP32 UART direction delivered no frames.  **Tests 16-21 are NOT RUN.**
+
+Bench: Mega `COM14` (USB console 9600), ESP32 `COM13` (CH9102, USB console
+115200), 12 V **OFF** for every Mega upload and every Mega console open,
+`TEST_MODE` 0 on the Mega (owner rule: it stays 0), heater never commanded.
+Host: backend on `127.0.0.1:8000`, Mosquitto on `192.168.1.109:1883`,
+`app:mqtt:consume` connected.  Logs: `docs/evidence/bench-logs/bench_20261209_*`.
+
+### Preflight (host only)
+
+| Check | Result | Evidence (real output) |
+|---|---|---|
+| Working tree | clean, flashing `1615166` | `git rev-parse HEAD` = `1615166c9a1d74008493d32ecf4f1803a5f7244f` |
+| Host unit tests | PASS | `=== 229 checks, 0 failure(s) ===` then `RESULT: PASS` |
+| Mega compile, `--warnings more` | PASS | `Sketch uses 19904 bytes (7%) ... Global variables use 1188 bytes (14%)`, 0 warnings |
+| ESP32 compile, `--warnings more` | PASS, 1 library warning | `Sketch uses 1023499 bytes (78%) ... 52140 bytes (15%)`; `warning: 'void AsyncClient::close(bool)' is deprecated` from `AsyncMqttClient.cpp:712`, none from the sketch |
+| Broker address | matches this PC | LAN IP `192.168.1.109`; build used `-DMQTT_BROKER_HOST_Q=192.168.1.109` (mapped in `config.h`), so the `127.0.0.1` value in `secrets.h` was overridden |
+| Ports | found, not guessed | `arduino-cli board list`: `COM14` Arduino Mega 2560, VID 0x2341 / PID 0x0042; `COM13` USB-Enhanced-SERIAL CH9102, VID 1A86 / PID 55D4; `COM3`-`COM8` are Bluetooth serial ports |
+
+### Flashes
+
+| Board | Build | Result |
+|---|---|---|
+| ESP32 | `firmware/build/esp32`, commit `1615166`, broker override | `Hash of data verified.` ... `Hard resetting via RTS pin... New upload port: COM13 (serial)` |
+| Mega | `firmware/build/mega`, commit `1615166` | `New upload port: COM14 (serial)` |
+
+### ESP32 console, 60 s after a deliberate EN reset (12 V off)
+
+```
+23:55:23.763 rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+23:55:24.164 [BOOT] 3awedlou esp32-gateway
+23:55:24.164 [BOOT] chip=ESP32-D0WD-V3 rev=301 flash=4194304 psram=0 bytes
+23:55:31.549 [WIFI] connected
+23:55:31.978 [MQTT] connected
+23:55:31.978 [MQTT] subscribed: 3awedlou/machines/3awedlou-001/commands
+23:55:42.927 [NTP] time synced (UTC)
+23:56:14.172 [UART] 10s: frames=102(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+```
+
+No reset loop, no panic, frames +20 per 10 s, `badCrc=0`.
+
+### `faultCode` in telemetry - PASS (gateway side)
+
+Broker payload, backend credentials, password not printed:
+
+```
+23:58:13  {"temperature":9.7,"targetTemperature":245.0,"heaterState":false,
+"motorState":false,"motorSpeed":0,"fanState":true,"fanSpeed":100,
+"extra":{"fanPercent":100},"status":"error","faultCode":1}
+```
+
+Database: one `machine_telemetry` row every 2 s, `fault_code = 1`.
+Web Machine page, real UI, headless browser: `Fault: Sensor fault (code 1)` and
+`Sensor fault . code 1. The thermistor reading was implausible...`.
+
+The sample carried no `fanSpeedA` / `fanSpeedB`: correct at that moment, because
+the Mega still ran the older single-fan build, and a missing channel must be
+absent from the JSON, not 0.
+
+### Mega boot after the flash (12 V off)
+
+```
+00:05:17 Boot complete: heater OFF, motor stopped, state IDLE.
+00:05:17 mode=REMOTE SIM_SENSOR=0 CTRL_LOOP_MS=200 WDT_ENABLE=0 TEST_MODE
+00:05:18 state=0 temp=146 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+```
+
+30+ status lines, no reset loop, `state=0`, `duty=0`, `fault=0`,
+`temp=131..153 dC` (13-15 C).  The thermistor is **not** at the `-2731`
+sentinel (the sensor-fault latch seen earlier cleared on the reset).  `fanA=`
+and `fanB=` in the line prove the new Mega build runs.
+
+### Fan commands over MQTT, 12 V OFF (logic only, nothing can turn)
+
+`setFanA 30`, envelope `{"v":1,"commandId":"bench-1796771252","type":"setFanA","value":30.0,...}`:
+
+```
+00:07:35  [events] {"type":"command_ack","commandId":"bench-1796771252","accepted":false,"reason":8}
+Mega: 30 x "state=0 temp=131 dC duty=0 dP steps=0 fault=0 fan=100 fanA=30 fanB=100"
+```
+
+`setFan 100` (restore): Mega `fan=100 fanA=100 fanB=100`, ack again
+`accepted=false reason=8` (reason 8 = NACK_TIMEOUT).
+
+So the ESP32 -> Mega direction works and the per-channel request reaches the
+applied output (`fan` = max(A,B) = 100 while B stayed at 100 and A moved to 30).
+The ack never came back, and `reason=8` is what the gateway reports when no A
+frame arrives.
+
+### The failure: no frames from the Mega
+
+```
+00:04:14 [UART] 10s: frames=815(+0) badCrc=0(+0, unprinted=0) malformed=2(+0)
+00:05:24 [UART] 10s: frames=815(+0) badCrc=0(+0, unprinted=0) malformed=2(+0)
+00:15:14 [UART] 10s: frames=930(+0) ...
+00:15:44 [UART] 10s: frames=930(+0) ...
+```
+
+The counter stopped at the moment the Mega was reset for its upload and did not
+come back.  `badCrc` and `malformed` stayed flat, so no byte reached the ESP32
+parser; the gateway therefore stopped publishing (stale data is never
+republished) and the MQTT telemetry and database rows stopped with it.
+
+#### A/B against the previous Mega build (not conclusive)
+
+`808d813` could not be used for this: `git diff 808d813 HEAD --
+firmware/mega-controller` is empty, so the Mega code is identical and the test
+would prove nothing.  `62b1f05` (the build before the fan A/B change, 18974
+bytes) was flashed instead.
+
+| Run | Mega build | ESP32 frames | Evidence |
+|---|---|---|---|
+| 1 | `62b1f05` | **receiving again** | `frames=907(+0)` -> `00:13:19 [UART] link restored` -> `frames=918(+11)` -> `frames=930(+12)` |
+| 2 | `1615166` (HEAD) | dead | four 10 s windows, all `frames=930(+0)` |
+| 3 | `62b1f05` again | dead | `frames=0(+0)` at 00:25:59 and 00:26:09 |
+
+Run 1 and run 2 looked like a firmware regression, but run 3 did not reproduce
+it with the same old build and the same wires.  **The link is intermittent, and
+this session cannot separate firmware from wiring.**
+
+#### Where the bytes stop (temporary instrumented builds, not committed)
+
+- Mega diagnostic: `DIAG tf n=50 afw=63 len=50` every 0.5 s.  The Mega builds a
+  50-byte T frame, the `Serial1` TX buffer is empty (63 bytes free), and
+  `Serial1.write()` is called.  The send path runs, and the frame fits the
+  64-byte AVR buffer.
+- ESP32 diagnostic, raw byte counter on the UART read loop: `DIAG raw=1` for
+  26 s.  Almost no byte reaches the ESP32.
+- Both boards boot clean after the failure: `[BOOT] 3awedlou esp32-gateway`,
+  `psram=0`, no "UART1 NOT started" message; Mega `Boot complete: heater OFF,
+  motor stopped, state IDLE.`, `state=0 fault=0`.
+
+Conclusion: the Mega transmits; the bytes do not arrive at the ESP32 pin.  That
+points at the physical line (contact at pin 18, the 1k/2k divider, or GPIO16),
+not at the transmission code.  Not proven: the one good run was not repeatable.
+
+### Bench tests 16-21 - NOT RUN
+
+| # | Command | Result | Reason |
+|---|---|---|---|
+| 16 | `SEND fan 100` (= `setFan 100`) | NOT RUN | The `SEND` keywords are compiled out at `TEST_MODE 0`, and the MQTT route cannot show the ack while the Mega -> ESP32 direction is dead.  The Mega did apply `fan=100 fanA=100 fanB=100`. |
+| 17 | `setFanA 30` | NOT RUN (logic seen) | Mega applied `fan=100 fanA=30 fanB=100` and kept B; ack `reason=8`, so the end-to-end step is not proven. |
+| 18 | `setFanB 70` | NOT RUN | Not sent: the ack path was already failing on step 17. |
+| 19 | `setFan 45` (link both channels) | NOT RUN | Same reason. |
+| 20 | `start` then `stop`, floor per channel | NOT RUN | `start` is forbidden in this session, and the floor needs a running machine. |
+| 21 | `setFanA 101`, `setFanB -1` rejected | NOT RUN | Same ack problem. |
+| - | physical check, do fan A and fan B spin | NOT RUN | 12 V stayed OFF for the whole session; the fans cannot turn. |
+
+`fanSpeedA` / `fanSpeedB` in the telemetry could not be checked either: the
+gateway never received a T frame from the new Mega build.
+
+### State at the end of the session
+
+- Mega left on the commit-`1615166` build: `state=0 temp=146 dC duty=0 dP
+  steps=0 fault=0 fan=100 fanA=100 fanB=100`.
+- ESP32 left on the normal build (not the diagnostic one).
+- Every serial port closed, 12 V still OFF, heater never commanded.
+- Next step: reseat the three Mega-TX-side connections and repeat this run
+  before judging tests 16-21.

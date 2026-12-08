@@ -1,0 +1,33 @@
+# reset+capture COM13 2026-12-08T23:55:23, 60 s
+23:55:23.763 ets Jul 29 2019 12:21:46
+23:55:23.763 
+23:55:23.763 rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+23:55:23.763 configsip: 0, SPIWP:0xee
+23:55:23.763 clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+23:55:23.763 mode:DIO, clock div:1
+23:55:23.763 load:0x3fff0040,len:4868
+23:55:23.763 load:0x40078000,len:16516
+23:55:23.763 load:0x40080400,len:3580
+23:55:23.763 entry 0x400805b4
+23:55:24.164 E (369) esp_core_dump_flash: Core dump data check failed:
+23:55:24.164 Calculated checksum='db48d435eba09084f13b9ec253593558170509b�&"�f01adaf4926ed1d14d1d'
+23:55:24.164 Image checksum='5f667265653a20702d3e726566203e2030290000000000000000000072161d68'
+23:55:24.164 �
+23:55:24.164 [BOOT] 3awedlou esp32-gateway
+23:55:24.164 [BOOT] bench build - UART link verified 2026-12-01
+23:55:24.164 [BOOT] chip=ESP32-D0WD-V3 rev=301 flash=4194304 psram=0 bytes
+23:55:24.164 [WIFI] connecting to '<ssid-redacted>'
+23:55:24.164 [BOOT] setup complete
+23:55:24.164 [UART] 10s: frames=2(+2) badCrc=0(+0, unprinted=0) malformed=0(+0)
+23:55:28.163 [WIFI] reconnecting...
+23:55:28.163 E (8578) wifi:sta is connecting, cannot set config
+23:55:31.549 [WIFI] connected
+23:55:31.549 [MQTT] connecting...
+23:55:31.978 [MQTT] connected
+23:55:31.978 [MQTT] subscribed: 3awedlou/machines/3awedlou-001/commands
+23:55:34.169 [UART] 10s: frames=22(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+23:55:42.927 [NTP] time synced (UTC)
+23:55:44.170 [UART] 10s: frames=42(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+23:55:54.157 [UART] 10s: frames=62(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+23:56:04.158 [UART] 10s: frames=82(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+23:56:14.172 [UART] 10s: frames=102(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
