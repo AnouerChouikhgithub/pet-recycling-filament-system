@@ -62,7 +62,7 @@ $3W,<ver>,<type>,<seq>[,<field>...]*<CRC16-hex>\r\n
 | `"$3W,1,T,0,2450,245,20,3,500,0,0,1000,100"` (T body with fanPct, older Mega) | `0x4139` |
 | `"$3W,1,T,0,2450,245,20,3,500,0,0,1000,100,100,60"` (T body with fanPct + fanAPct + fanBPct, current) | `0x1E92` |
 | `"$3W,1,T,7,2510,245,55,3,1250,0,0,4294967295,40,40,20"` (T body, 10-digit uptime) | `0x34B3` |
-| `"$3W,1,C,1,12345678-1234-1234-1234-123456789012,setTargetTemperature,2450,4294967295"` (C body, 36-char UUID id) | `0x4BB8` |
+| `"$3W,1,C,255,12345678-1234-1234-1234-123456789012,setTargetTemperature,2450,4294967295"` (C body, 36-char UUID id, 3-digit seq) | `0xE54A` |
 | `"$3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295"` (C body) | `0x9ED6` |
 | `"$3W,1,H,0"` (H body) | `0x7FE7` |
 

@@ -260,12 +260,12 @@ static void testParsing(void)
 
     /* Longest C frame: a 36-character UUID commandId plus the longest
      * command name.  It must fit MAX_FRAME_BYTES, or the Mega would drop the
-     * real backend command.  CRC 4BB8 from firmware/tests/crc16-check.ps1. */
+     * real backend command.  CRC E54A from firmware/tests/crc16-check.ps1. */
     char longC[MAX_FRAME_BYTES];
     const char *leading =
-        "$3W,1,C,1,12345678-1234-1234-1234-123456789012,"
+        "$3W,1,C,255,12345678-1234-1234-1234-123456789012,"
         "setTargetTemperature,2450,4294967295";
-    int clen = snprintf(longC, sizeof(longC), "%s*4BB8\r\n", leading);
+    int clen = snprintf(longC, sizeof(longC), "%s*E54A\r\n", leading);
     CHECK(clen > 0);
     CHECK(clen < MAX_FRAME_BYTES);
     printf("   note: widest C frame = %d bytes (limit %d)\n", clen,
