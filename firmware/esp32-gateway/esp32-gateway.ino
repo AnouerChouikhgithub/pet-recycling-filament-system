@@ -1038,11 +1038,14 @@ static void printStats(void)
         Serial.println("STATS telemetry=none (no valid T frame yet)");
         return;
     }
+    /* fan / fanA / fanB are the APPLIED percents the T frame carried; -1
+     * means that field was NOT reported by this Mega (never 0). */
     Serial.printf("STATS temp10=%ld setpoint=%ld duty=%ld state=%u "
-                  "steps=%ld fault=%u ageMs=%lu\n",
+                  "steps=%ld fault=%u fan=%d fanA=%d fanB=%d ageMs=%lu\n",
                   (long)mega.temp10, (long)mega.setpoint,
                   (long)mega.dutyPct, (unsigned)mega.state,
                   (long)mega.stepsPerSec, (unsigned)mega.fault,
+                  (int)mega.fanPct, (int)mega.fanAPct, (int)mega.fanBPct,
                   (unsigned long)(millis() - mega.frameMs));
 }
 

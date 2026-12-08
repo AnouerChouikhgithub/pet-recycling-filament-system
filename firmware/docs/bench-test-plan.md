@@ -125,6 +125,9 @@ console line now ends with `fanA=<pct> fanB=<pct>` after the old `fan=`.
 Telemetry side: with MQTT up, every message must carry `faultCode` (0-6) and,
 when the Mega reports them, `fanSpeedA` / `fanSpeedB` with
 `fanSpeed` = max.  A missing channel must be absent from the JSON, not 0.
+On the ESP32 console, `STATS` prints the parsed values as
+`fan=<pct> fanA=<pct> fanB=<pct>`, where `-1` means "not reported" (an older
+Mega); the same three numbers also appear on every Mega debug line.
 
 ## Tomorrow's bench checklist (order is mandatory)
 

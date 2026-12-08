@@ -181,7 +181,7 @@ which pulses EN with IO0 high and prints the boot log.
   flash, 1188 bytes (14 %) RAM.
 - ESP32 (`esp32:esp32:esp32`, `--warnings more`): 1 warning, from the
   AsyncMqttClient library (`close(bool)` is deprecated), none from the sketch;
-  1023427 bytes (78 %) flash, 52140 bytes (15 %) RAM.
+  1023499 bytes (78 %) flash, 52140 bytes (15 %) RAM.
 - Host tests: 229 checks, 0 failures (`RESULT: PASS`); widest T frame 68 bytes,
   widest C frame 92 bytes (limit 96).
 - Nothing was uploaded and nothing was run on hardware in this session.
