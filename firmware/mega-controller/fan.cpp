@@ -3,8 +3,11 @@
 #include "config.h"
 #include "fan.h"
 
-static float requestedPct = 100.0f;   /* boot default: full speed */
-static float appliedPct   = 100.0f;
+/* Boot default: full speed on BOTH channels (hotend-fan safety dependency). */
+static float requestedA = 100.0f;
+static float requestedB = 100.0f;
+static float appliedA   = 100.0f;
+static float appliedB   = 100.0f;
 
 float fanPolicyPercent(float requested, bool machineIdle, float tempC,
                        bool sensorOk, bool faultActive)
@@ -20,18 +23,16 @@ float fanPolicyPercent(float requested, bool machineIdle, float tempC,
     return requested;
 }
 
-static void drive(float pct)
+/* One L298N channel: drive it forward at pct.  IN pins are re-written every
+ * call so a channel can never be left in an undefined direction. */
+static void driveChannel(uint8_t enPin, uint8_t in1Pin, uint8_t in2Pin, float pct)
 {
-    /* Forward on both channels, re-written every call. */
-    digitalWrite(FAN_A_IN1_PIN, HIGH);
-    digitalWrite(FAN_A_IN2_PIN, LOW);
-    digitalWrite(FAN_B_IN3_PIN, HIGH);
-    digitalWrite(FAN_B_IN4_PIN, LOW);
+    digitalWrite(in1Pin, HIGH);
+    digitalWrite(in2Pin, LOW);
     int pwm = (int)(pct * 255.0f / 100.0f + 0.5f);
     if (pwm < 0) pwm = 0;
     if (pwm > 255) pwm = 255;
-    analogWrite(FAN_A_EN_PIN, pwm);
-    analogWrite(FAN_B_EN_PIN, pwm);
+    analogWrite(enPin, pwm);
 }
 
 void fanInit(void)
@@ -42,26 +43,62 @@ void fanInit(void)
     pinMode(FAN_B_IN4_PIN, OUTPUT);
     pinMode(FAN_A_EN_PIN, OUTPUT);
     pinMode(FAN_B_EN_PIN, OUTPUT);
-    requestedPct = 100.0f;
-    appliedPct = 100.0f;
-    drive(100.0f);
+    requestedA = 100.0f;
+    requestedB = 100.0f;
+    appliedA = 100.0f;
+    appliedB = 100.0f;
+    driveChannel(FAN_A_EN_PIN, FAN_A_IN1_PIN, FAN_A_IN2_PIN, 100.0f);
+    driveChannel(FAN_B_EN_PIN, FAN_B_IN3_PIN, FAN_B_IN4_PIN, 100.0f);
 }
 
+/* setFan: link both channels to ONE value. */
 bool fanSetRequested(float percent)
 {
     if (!(percent >= 0.0f && percent <= 100.0f)) return false;
-    requestedPct = percent;
+    requestedA = percent;
+    requestedB = percent;
     return true;
 }
 
-float fanRequestedPercent(void) { return requestedPct; }
+bool fanSetRequestedA(float percent)
+{
+    if (!(percent >= 0.0f && percent <= 100.0f)) return false;
+    requestedA = percent;
+    return true;
+}
+
+bool fanSetRequestedB(float percent)
+{
+    if (!(percent >= 0.0f && percent <= 100.0f)) return false;
+    requestedB = percent;
+    return true;
+}
+
+float fanRequestedPercent(void)
+{
+    return (requestedA > requestedB) ? requestedA : requestedB;
+}
+
+float fanRequestedPercentA(void) { return requestedA; }
+float fanRequestedPercentB(void) { return requestedB; }
 
 float fanApply(bool machineIdle, float tempC, bool sensorOk, bool faultActive)
 {
-    appliedPct = fanPolicyPercent(requestedPct, machineIdle, tempC, sensorOk,
-                                  faultActive);
-    drive(appliedPct);
-    return appliedPct;
+    /* The SAME policy, applied to each channel with its own request: the floor
+     * can only ever raise a channel, never lower one. */
+    appliedA = fanPolicyPercent(requestedA, machineIdle, tempC, sensorOk,
+                                faultActive);
+    appliedB = fanPolicyPercent(requestedB, machineIdle, tempC, sensorOk,
+                                faultActive);
+    driveChannel(FAN_A_EN_PIN, FAN_A_IN1_PIN, FAN_A_IN2_PIN, appliedA);
+    driveChannel(FAN_B_EN_PIN, FAN_B_IN3_PIN, FAN_B_IN4_PIN, appliedB);
+    return fanAppliedPercent();
 }
 
-float fanAppliedPercent(void) { return appliedPct; }
+float fanAppliedPercent(void)
+{
+    return (appliedA > appliedB) ? appliedA : appliedB;
+}
+
+float fanAppliedPercentA(void) { return appliedA; }
+float fanAppliedPercentB(void) { return appliedB; }

@@ -38,16 +38,18 @@ extern "C" {
 
 /* --- builders (Mega -> ESP32) ------------------------------------------- */
 
-/* "$3W,<ver>,T,<seq>,<temp10>,<setpoint>,<dutyPct>,<state>,<steps>,<fault>,<flags>,<uptime>*<CRC>\r\n" */
-/* The T frame carries one appended field, the APPLIED fan percent (0..100),
- * after uptimeMs.  It is additive: an older gateway that stops parsing after
- * uptimeMs still reads every earlier field, and an older Mega simply omits it
- * (the gateway then reports no fan speed instead of inventing 0 %). */
+/* "$3W,<ver>,T,<seq>,<temp10>,<setpoint>,<dutyPct>,<state>,<steps>,<fault>,<flags>,<uptime>,<fanPct>,<fanAPct>,<fanBPct>*<CRC>\r\n" */
+/* The T frame carries three appended fields after uptimeMs, all APPLIED
+ * percents (0..100, after the per-channel floor in fan.cpp): fanPct = the
+ * higher of the two (max), then fanAPct and fanBPct.  They are additive and
+ * the version stays 1: an older gateway stops parsing after uptimeMs and an
+ * older Mega omits them (a missing value is "not reported", never 0 %). */
 int protocolBuildTelemetry(char *buf, int maxLen, uint8_t seq,
                            int32_t temp10, int32_t setpoint, int32_t duty,
                            int32_t state, float stepsPerSec,
                            uint8_t activeFault, uint8_t flags,
-                           uint32_t uptimeMs, int32_t fanPct);
+                           uint32_t uptimeMs, int32_t fanPct, int32_t fanAPct,
+                           int32_t fanBPct);
 
 /* "$3W,<ver>,H,<seq>*<CRC>\r\n" */
 int protocolBuildHeartbeat(char *buf, int maxLen, uint8_t seq);
