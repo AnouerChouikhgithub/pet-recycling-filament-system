@@ -1,0 +1,8 @@
+==============================================================================
+TEST RESULT TABLE  (20261203_001706)
+==============================================================================
+15 sensor-open fan floor        FAIL     fan30 applied=100 | phase A: fault=1 fan=100 | phase B: boot=not seen fault=n/a fan=n/a (want: fan=100 while the sensor is invalid, and fault=0 after the probe is back and the Mega reset)
+
+PASS: 0  FAIL: 1  NOT RUN: 0
+mega log:  C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261203_001706_mega.log
+esp32 log: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261203_001706_esp32.log

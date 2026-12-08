@@ -1,0 +1,16 @@
+==============================================================================
+TEST RESULT TABLE  (20261201_020411)
+==============================================================================
+1  CRC                        PASS     ESP32: CRC_TEST FFFF A12B 29B1 (expect FFFF A12B 29B1) | Mega: CRC_TEST FFFF A12B 29B1
+2  Mega -> ESP32              PASS     frames 72 -> 86; STATS temp10=993 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=644
+3  ESP32 -> Mega              PASS     hbRx +10, frames +10, badCrc +0 | COUNTERS frames=55 badCrc=0 framing=0 oversize=0 hbRx=55
+4  valid setpoint 245 C       PASS     id=t1 accepted=1 reason=0 | [ACK] t1 accepted=1 reason=0
+5  out of range 300 C         PASS     id=t2 accepted=0 reason=3 (NACK_INVALID_VALUE) | [ACK] t2 accepted=0 reason=3
+6  unsupported setFan         PASS     id=t3 accepted=0 reason=1 (NACK_UNSUPPORTED) | [ACK] t3 accepted=0 reason=1
+7  start / stop               PASS     start id=t4 accepted=1 reason=0 | stop id=t5 accepted=1 reason=0
+8  stability 600 s            PASS     esp frames +1204, badCrc +0, malformed +0, linkFaults +0, reboots esp=0 mega=0, mega badCrc +0, hbRx +602, last age 454 ms
+9  link loss (unplug GPIO16)  NOT RUN  skipped (--skip-9)
+
+PASS: 8  FAIL: 0  NOT RUN: 1
+mega log:  C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_020411_mega.log
+esp32 log: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_020411_esp32.log

@@ -1,0 +1,19 @@
+23:24:42.337 ### capture start 2026-10-06 23:24:42.331 port=COM9 baud=9600 seconds=5 send='TELEMETRY_TEST' sendDelaySec=0 reset=False
+23:24:45.362 ### SENT: 'TELEMETRY_TEST'
+23:24:45.386 0 te=337 dC duty=0 dP steps=0 fault=0
+23:24:45.386 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:45.387 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:45.387 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:45.387 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:45.387 state=0 temp=338 dC duty=0 dP steps=0 fault=0
+23:24:45.429 TELEMETRY_TEST_SENT
+23:24:45.623 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:46.239 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:46.822 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:47.404 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:48.023 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:48.621 state=0 temp=336 dC duty=0 dP steps=0 fault=0
+23:24:49.219 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:49.820 state=0 temp=336 dC duty=0 dP steps=0 fault=0
+23:24:50.402 state=0 tem   ### (no trailing newline at capture end)
+23:24:50.404 ### capture end

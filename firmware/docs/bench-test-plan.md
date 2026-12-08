@@ -1,14 +1,82 @@
-# Bench Test Plan (UNTESTED on hardware)
+# Bench test procedure
 
-Staged pass/fail criteria; never skip a stage.  Build/flash commands and
-wiring: docs/BUILD-AND-TEST.md.  Protocol reference: docs/uart-protocol.md.
+How to run a bench session now. Build and flash commands:
+`docs/BUILD-AND-TEST.md`. Frame format and commands: `docs/uart-protocol.md`.
+Wiring and pin map: `../docs/README-wiring.md`.
 
-Tests 0-6 carry a dated result measured on real hardware (2026-12-01).
-The 15-test suite below adds the fan, temperature and control-path results
-(2026-12-02/03).  Tests 7-12 of the staged list (MQTT, backend, actuators)
-are still planned, not executed.  Never mark a test PASS without its
-observed output; the evidence is in firmware/docs/SESSION-STATUS.md and
-firmware/tests/logs/.
+Old results are not the plan. The recorded runs of 2026-12-01 and 2026-12-03
+are kept at the end of this file under "Recorded results (history)"; they are
+evidence. Never mark a test PASS without the observed output that proves it.
+
+## 1. Before the bench
+
+- [ ] Machine powered down. 12 V rail off.
+- [ ] Heater cartridge and stepper unplugged for every test that does not need
+      them. They stay unplugged until a stage explicitly needs them.
+- [ ] `TEST_MODE` 1 on both sketches. With 0 the board can energise the heater
+      and the stepper.
+- [ ] Thermistor checked with a multimeter at room temperature (nominal 100 k at
+      25 C, 4.7 k series to GND). The A7 reading is the only temperature the
+      firmware trusts.
+- [ ] A4988 `Vref` measured before any motor test (`Vref = 0.4 x Imax` with a
+      0.05 Ohm sense resistor).
+- [ ] Nobody sends `start` or a heater-on command over MQTT during the session.
+- [ ] One person owns the power switch and stays at the machine for the whole
+      session.
+
+## 2. Open the session
+
+```bash
+py -3 firmware/tests/bench_session.py --mega COM14 --esp COM13 --commands <file>
+py -3 firmware/tests/uart_link_test.py --mega COM14 --esp COM13 --skip-9
+```
+
+Opening a USB port resets both boards. That reset belongs to the port open, not
+to the firmware, and it resets the 12 V outputs: say so in the log.
+
+## 3. Stages
+
+Run in order. Stop at the first failure and write down what you saw.
+
+| Stage | What it proves | Pass criterion | Hardware |
+|---|---|---|---|
+| S1 passive 20 s | Both consoles are alive, boot lines are sane | `Boot complete: heater OFF, motor stopped, state IDLE.` on the Mega, `[BOOT] 3awedlou esp32-gateway` on the ESP32 | USB only |
+| S2 CRC | CRC-16/CCITT-FALSE matches on both boards | `CRC_TEST FFFF A12B 29B1` on both | USB only |
+| S3 ping / UART echo | The link works in both directions | `PING` and `UART_TEST` reply on each board | USB only |
+| S4 telemetry frames | The Mega frames parse on the ESP32 | `TELEMETRY_TEST` shows the same fields, no `badCrc` growth | USB only |
+| S5 counters, 30 s | Frames keep arriving | `frames` rises, `badCrc=0`, `malformed=0` | USB only |
+| S6 soak, 5 min | No drift, no reboot | One `[MQTT] connected` at most, no `LINK FAULT`, no reboot | USB only |
+| S7 setpoint accept/reject | Validation and reason codes | 245 -> `accepted=1 reason=0`; 300, -1 and 101 -> `accepted=0 reason=3` | USB only |
+| S8 fan policy | Floor, off, and full duty on start | `fan 5 -> 20`, `fan 0 -> 0`, `start -> fan=100`, `stop` returns to the set duty | USB only, fans on the bench rail |
+| S9 fan A and B separately | The per-channel commands reach the right output | `setFanA 30` + `setFanB 70` -> `fanA=30 fanB=70` in the frame, and **the matching fan turns** | 12 V on, owner at the machine |
+| S10 link loss | The Mega stops the machine when the link dies | `LINK FAULT` after the timeout, outputs go safe, no restart on its own | USB only |
+| S11 sensor open / short | The ADC rail guard latches a fault | Fault flagged, heater duty 0, `faultCode` published | USB only |
+| S12 actuator run | The heater and the stepper actually work | Temperature holds the target, motor turns | **12 V on, owner present, heater connected** |
+| S13 MQTT to backend | The gateway, broker and backend agree | Telemetry stored, `command_ack` matches the audit row | Network |
+
+S9 to S13 are **not** recorded yet. S9 already has a known physical fault: on
+2026-12-03 the Mega applied the duty and both fans stayed off, so check the
+L298N 12 V feed, the 5 V enable jumper and the fan plugs before you repeat it.
+
+## 4. Record the result
+
+1. Copy the new logs into `docs/evidence/bench-logs/`, unchanged.
+2. Add one row per stage to `docs/evidence/SESSION-STATUS.md`: stage, result,
+   the exact output line, and the owner's physical observation.
+3. Update the status table in the repository `README.md` if a claim changed.
+4. Delete nothing. A failed run is evidence too.
+
+## 5. Stop the session
+
+Stop at once, switch the 12 V rail off and disconnect the heater if:
+
+- a fault latches and does not clear after a power cycle,
+- the measured temperature keeps rising with duty 0,
+- smoke or a hot smell appears,
+- the fans stay off while the machine is hot,
+- `badCrc` keeps rising, or a board reboots by itself.
+
+## Recorded results (history)
 
 ## 2026-12-03 tethered run with 12 V ON (fans powered) - PARTIAL
 

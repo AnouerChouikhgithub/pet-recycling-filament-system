@@ -1,0 +1,6 @@
+23:29:08.309 ### capture start 2026-10-06 23:29:08.300 port=COM15 baud=115200 seconds=60 send='' sendDelaySec=0 reset=False
+23:29:22.355 [MQTT] connecting...
+23:29:22.357 [MQTT] disconnected, reason 0
+23:29:52.366 [MQTT] connecting...
+23:29:52.367 [MQTT] disconnected, reason 0
+23:30:11.340 ### capture end

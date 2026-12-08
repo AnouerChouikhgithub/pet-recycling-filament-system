@@ -1,0 +1,8 @@
+==============================================================================
+TEST RESULT TABLE  (20261203_000210)
+==============================================================================
+14 link loss (unplug GPIO16)    FAIL     fault=NOT SEEN restored=NOT SEEN frames resumed=True
+
+PASS: 0  FAIL: 1  NOT RUN: 0
+mega log:  C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261203_000210_mega.log
+esp32 log: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261203_000210_esp32.log

@@ -1,0 +1,139 @@
+02:02:49.221 Boot complete: heater OFF, motor stopped, state IDLE.
+02:02:49.438 mode=REMOTE SIM_SENSOR=0 CTRL_LOOP_MS=200 WDT_ENABLE=0 TEST_MODEstate=0 temp=1237 dC duty=0 dP steps=0 fault=0
+02:02:50.091 state=0 temp=1154 dC duty=0 dP steps=0 fault=0
+02:02:50.635 state=0 temp=1101 dC duty=0 dP steps=0 fault=0
+02:02:51.286 state=0 temp=1064 dC duty=0 dP steps=0 fault=0
+02:02:51.829 state=0 temp=1041 dC duty=0 dP steps=0 fault=0
+02:02:52.487 state=0 temp=1023 dC duty=0 dP steps=0 fault=0
+02:02:53.033 state=0 temp=1014 dC duty=0 dP steps=0 fault=0
+02:02:53.688 state=0 temp=1011 dC duty=0 dP steps=0 fault=0
+02:02:54.232 state=0 temp=1010 dC duty=0 dP steps=0 fault=0
+02:02:54.886 state=0 temp=1008 dC duty=0 dP steps=0 fault=0
+02:02:54.960 >>> COUNTERS
+02:02:55.103 COUNTERS frames=6 badCrc=0 framing=0 oversize=0 hbRx=6
+02:02:55.113 >>> CRC_TEST
+02:02:55.211 CRC_TEST FFFF A12B 29B1
+02:02:55.429 state=0 temp=1008 dC duty=0 dP steps=0 fault=0
+02:02:56.079 state=0 temp=1008 dC duty=0 dP steps=0 fault=0
+02:02:56.619 state=0 temp=1007 dC duty=0 dP steps=0 fault=0
+02:02:57.270 state=0 temp=1007 dC duty=0 dP steps=0 fault=0
+02:02:57.816 state=0 temp=1007 dC duty=0 dP steps=0 fault=0
+02:02:58.468 state=0 temp=1005 dC duty=0 dP steps=0 fault=0
+02:02:59.014 state=0 temp=1004 dC duty=0 dP steps=0 fault=0
+02:02:59.662 state=0 temp=1001 dC duty=0 dP steps=0 fault=0
+02:03:00.201 state=0 temp=1000 dC duty=0 dP steps=0 fault=0
+02:03:00.838 state=0 temp=995 dC duty=0 dP steps=0 fault=0
+02:03:01.474 state=0 temp=991 dC duty=0 dP steps=0 fault=0
+02:03:02.007 state=0 temp=1003 dC duty=0 dP steps=0 fault=0
+02:03:02.659 state=0 temp=1000 dC duty=0 dP steps=0 fault=0
+02:03:03.203 state=0 temp=997 dC duty=0 dP steps=0 fault=0
+02:03:03.853 state=0 temp=994 dC duty=0 dP steps=0 fault=0
+02:03:04.399 state=0 temp=990 dC duty=0 dP steps=0 fault=0
+02:03:05.056 state=0 temp=987 dC duty=0 dP steps=0 fault=0
+02:03:05.598 state=0 temp=981 dC duty=0 dP steps=0 fault=0
+02:03:06.251 state=0 temp=978 dC duty=0 dP steps=0 fault=0
+02:03:06.793 state=0 temp=973 dC duty=0 dP steps=0 fault=0
+02:03:07.448 state=0 temp=968 dC duty=0 dP steps=0 fault=0
+02:03:07.993 state=0 temp=964 dC duty=0 dP steps=0 fault=0
+02:03:08.647 state=0 temp=958 dC duty=0 dP steps=0 fault=0
+02:03:09.192 state=0 temp=954 dC duty=0 dP steps=0 fault=0
+02:03:09.845 state=0 temp=948 dC duty=0 dP steps=0 fault=0
+02:03:10.391 state=0 temp=944 dC duty=0 dP steps=0 fault=0
+02:03:11.047 state=0 temp=939 dC duty=0 dP steps=0 fault=0
+02:03:11.589 state=0 temp=955 dC duty=0 dP steps=0 fault=0
+02:03:12.241 state=0 temp=950 dC duty=0 dP steps=0 fault=0
+02:03:12.780 state=0 temp=944 dC duty=0 dP steps=0 fault=0
+02:03:13.432 state=0 temp=939 dC duty=0 dP steps=0 fault=0
+02:03:13.976 state=0 temp=934 dC duty=0 dP steps=0 fault=0
+02:03:14.633 state=0 temp=929 dC duty=0 dP steps=0 fault=0
+02:03:15.181 state=0 temp=923 dC duty=0 dP steps=0 fault=0
+02:03:15.829 state=0 temp=916 dC duty=0 dP steps=0 fault=0
+02:03:16.485 state=0 temp=910 dC duty=0 dP steps=0 fault=0
+02:03:17.031 state=0 temp=903 dC duty=0 dP steps=0 fault=0
+02:03:17.579 state=0 temp=897 dC duty=0 dP steps=0 fault=0
+02:03:18.230 state=0 temp=887 dC duty=0 dP steps=0 fault=0
+02:03:18.879 state=0 temp=877 dC duty=0 dP steps=0 fault=0
+02:03:19.423 state=0 temp=866 dC duty=0 dP steps=0 fault=0
+02:03:20.073 state=0 temp=857 dC duty=0 dP steps=0 fault=0
+02:03:20.613 state=0 temp=853 dC duty=0 dP steps=0 fault=0
+02:03:21.259 state=0 temp=859 dC duty=0 dP steps=0 fault=0
+02:03:21.804 state=0 temp=851 dC duty=0 dP steps=0 fault=0
+02:03:22.457 state=0 temp=848 dC duty=0 dP steps=0 fault=0
+02:03:23.000 state=0 temp=848 dC duty=0 dP steps=0 fault=0
+02:03:23.653 state=0 temp=848 dC duty=0 dP steps=0 fault=0
+02:03:24.200 state=0 temp=853 dC duty=0 dP steps=0 fault=0
+02:03:24.854 state=0 temp=860 dC duty=0 dP steps=0 fault=0
+02:03:25.397 state=0 temp=869 dC duty=0 dP steps=0 fault=0
+02:03:26.054 state=0 temp=878 dC duty=0 dP steps=0 fault=0
+02:03:26.598 state=0 temp=890 dC duty=0 dP steps=0 fault=0
+02:03:27.252 state=0 temp=900 dC duty=0 dP steps=0 fault=0
+02:03:27.796 state=0 temp=912 dC duty=0 dP steps=0 fault=0
+02:03:28.446 state=0 temp=923 dC duty=0 dP steps=0 fault=0
+02:03:28.990 state=0 temp=934 dC duty=0 dP steps=0 fault=0
+02:03:29.642 state=0 temp=944 dC duty=0 dP steps=0 fault=0
+02:03:30.187 state=0 temp=952 dC duty=0 dP steps=0 fault=0
+02:03:30.841 state=0 temp=942 dC duty=0 dP steps=0 fault=0
+02:03:31.381 state=0 temp=952 dC duty=0 dP steps=0 fault=0
+02:03:32.036 state=0 temp=964 dC duty=0 dP steps=0 fault=0
+02:03:32.579 state=0 temp=974 dC duty=0 dP steps=0 fault=0
+02:03:33.229 state=0 temp=984 dC duty=0 dP steps=0 fault=0
+02:03:33.773 state=0 temp=991 dC duty=0 dP steps=0 fault=0
+02:03:34.267 >>> COUNTERS
+02:03:34.433 COUNTERS frames=45 badCrc=0 framing=0 oversize=0 hbRx=45
+02:03:34.433 state=0 temp=998 dC duty=0 dP steps=0 fault=0
+02:03:34.979 state=0 temp=1003 dC duty=0 dP steps=0 fault=0
+02:03:35.632 state=0 temp=1004 dC duty=0 dP steps=0 fault=0
+02:03:36.177 state=0 temp=1005 dC duty=0 dP steps=0 fault=0
+02:03:36.831 state=0 temp=1005 dC duty=0 dP steps=0 fault=0
+02:03:37.374 state=0 temp=1005 dC duty=0 dP steps=0 fault=0
+02:03:38.028 state=0 temp=1001 dC duty=0 dP steps=0 fault=0
+02:03:38.572 state=0 temp=995 dC duty=0 dP steps=0 fault=0
+02:03:39.224 state=0 temp=990 dC duty=0 dP steps=0 fault=0
+02:03:39.766 state=0 temp=981 dC duty=0 dP steps=0 fault=0
+02:03:40.422 state=0 temp=993 dC duty=0 dP steps=0 fault=0
+02:03:40.962 state=0 temp=984 dC duty=0 dP steps=0 fault=0
+02:03:41.616 state=0 temp=975 dC duty=0 dP steps=0 fault=0
+02:03:42.159 state=0 temp=967 dC duty=0 dP steps=0 fault=0
+02:03:42.808 state=0 temp=957 dC duty=0 dP steps=0 fault=0
+02:03:43.351 state=0 temp=948 dC duty=0 dP steps=0 fault=0
+02:03:44.007 state=0 temp=938 dC duty=0 dP steps=0 fault=0
+02:03:44.470 >>> COUNTERS
+02:03:44.552 COUNTERS frames=55 badCrc=0 framing=0 oversize=0 hbRx=55
+02:03:44.660 state=0 temp=928 dC duty=0 dP steps=0 fault=0
+02:03:45.111 cmd t4 start -> reason 0
+02:03:45.761 state=1 temp=912 dC duty=0 dP steps=0 fault=0
+02:03:46.421 state=5 temp=905 dC duty=0 dP steps=0 fault=0
+02:03:46.966 state=5 temp=896 dC duty=0 dP steps=0 fault=0
+02:03:47.622 state=5 temp=887 dC duty=0 dP steps=0 fault=0
+02:03:47.832 >>> COUNTERS
+02:03:47.947 COUNTERS frames=63 badCrc=0 framing=0 oversize=0 hbRx=58
+02:03:48.167 state=5 temp=877 dC duty=0 dP steps=0 fault=0
+02:03:48.821 state=5 temp=869 dC duty=0 dP steps=0 fault=0
+02:03:49.365 state=5 temp=863 dC duty=0 dP steps=0 fault=0
+02:03:50.016 state=5 temp=874 dC duty=0 dP steps=0 fault=0
+02:03:50.562 state=5 temp=865 dC duty=0 dP steps=0 fault=0
+02:03:51.216 state=5 temp=860 dC duty=0 dP steps=0 fault=0
+02:03:51.759 state=5 temp=854 dC duty=0 dP steps=0 fault=0
+02:03:52.408 state=5 temp=851 dC duty=0 dP steps=0 fault=0
+02:03:52.954 state=5 temp=848 dC duty=0 dP steps=0 fault=0
+02:03:53.601 state=5 temp=848 dC duty=0 dP steps=0 fault=0
+02:03:54.143 state=5 temp=847 dC duty=0 dP steps=0 fault=0
+02:03:54.799 state=5 temp=848 dC duty=0 dP steps=0 fault=0
+02:03:55.342 state=5 temp=851 dC duty=0 dP steps=0 fault=0
+02:03:55.996 state=5 temp=856 dC duty=0 dP steps=0 fault=0
+02:03:56.541 state=5 temp=862 dC duty=0 dP steps=0 fault=0
+02:03:57.194 state=5 temp=869 dC duty=0 dP steps=0 fault=0
+02:03:57.737 state=5 temp=875 dC duty=0 dP steps=0 fault=0
+02:03:58.390 state=5 temp=884 dC duty=0 dP steps=0 fault=0
+02:03:58.935 state=5 temp=891 dC duty=0 dP steps=0 fault=0
+02:03:59.585 state=5 temp=878 dC duty=0 dP steps=0 fault=0
+02:04:00.238 state=5 temp=885 dC duty=0 dP steps=0 fault=0
+02:04:00.781 state=5 temp=894 dC duty=0 dP steps=0 fault=0
+02:04:01.434 state=5 temp=903 dC duty=0 dP steps=0 fault=0
+02:04:01.980 state=5 temp=912 dC duty=0 dP steps=0 fault=0
+02:04:02.629 state=5 temp=921 dC duty=0 dP steps=0 fault=0
+02:04:03.174 state=5 temp=928 dC duty=0 dP steps=0 fault=0
+02:04:03.825 state=5 temp=935 dC duty=0 dP steps=0 fault=0
+02:04:04.373 state=5 temp=945 dC duty=0 dP steps=0 fault=0
+02:04:04.486 >>> COUNTERS
+02:04:04.590 COUNTERS frames=80 badCrc=0 framing=0 oversize=0 hbRx=75

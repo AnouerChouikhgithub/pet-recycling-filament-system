@@ -5,14 +5,13 @@ Fritzing breadboard-view picture of the machine as it should be wired, the
 editable Fritzing source of that picture, and the connection list both are
 built from.
 
-**The old files are outdated and superseded:**
-
-- `Schematic Diagram_bb.pdf` (March 2026 export)
-- `Schematic Diagram.fzz` (the Fritzing source of that export)
-
-They have **no ESP32, no L298N, no UART level shifting, and both fans wired
-straight to 12 V**, so they no longer describe the machine. They are kept only
-as history and were **not** modified. The v2 picture replaces them.
+**The old files are outdated and superseded.** They have **no ESP32, no L298N,
+no UART level shifting, and both fans wired straight to 12 V**, so they no
+longer describe the machine. The March 2026 export
+(`Schematic Diagram_bb.pdf` with its Fritzing source `Schematic Diagram.fzz`)
+and the script that drew the earlier block diagram (`make_schematic.py`) moved
+out of this repository to the owner's archive folder. The v2 picture replaces
+them.
 
 **The v2 picture is derived, not measured.** It is generated from
 `wiring-netlist.csv`, whose pin numbers come from
@@ -31,7 +30,6 @@ yet. Do not read it as proof of how the machine is wired.
 | `build_fritzing.py` | generator: reads the CSV, writes the `.fzz`, renders it with Fritzing's own command line and wraps the result into the A3 sheet. |
 | `check_fzz.py` | rebuilds the nets from the wires inside the `.fzz` and compares them with the CSV. |
 | `check_wiring.py` | compares every Mega and ESP32 pin in the CSV with the firmware `config.h`. |
-| `make_schematic.py` | the earlier generator of the block diagram (`Schematic Diagram v2.svg/pdf`), kept for history. |
 | `README-wiring.md` | this file. |
 
 The earlier block diagram (`Schematic Diagram v2.svg` and `.pdf`) is **not**

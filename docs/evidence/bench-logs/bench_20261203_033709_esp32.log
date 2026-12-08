@@ -1,0 +1,165 @@
+03:37:10.488 E (369) esp_core_dump_flash: Core dump data check failed:
+03:37:10.488 Calculated checksum='db48d435eba09084f13b9ec253593558170509b����"�f01adaf4926ed1d14d1d'
+03:37:10.488 Image checksum='5f667265653a20702d3e726566203e2030290000000000000000000072161d68'
+03:37:10.488 �
+03:37:10.488 [BOOT] 3awedlou esp32-gateway
+03:37:10.489 [BOOT] bench build - UART link verified 2026-12-01
+03:37:10.489 [BOOT] chip=ESP32-D0WD-V3 rev=301 flash=4194304 psram=0 bytes
+03:37:10.489 [WIFI] connecting to 'MAXBOX5G_251C'
+03:37:10.489 [BOOT] setup complete
+03:37:10.489 [UART] 10s: frames=0(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:37:14.493 [WIFI] reconnecting...
+03:37:14.493 E (8578) wifi:sta is connecting, cannot set config
+03:37:18.014 [WIFI] connected
+03:37:18.015 [MQTT] connecting...
+03:37:18.451 [MQTT] connected
+03:37:18.451 [MQTT] subscribed: 3awedlou/machines/3awedlou-001/commands
+03:37:19.367 >>> STATS
+03:37:19.481 STATS frames=16 badCrc=0 malformed=0
+03:37:19.481 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=741
+03:37:20.491 [UART] 10s: frames=18(+18) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:37:28.397 >>> CRC_TEST
+03:37:28.513 CRC_TEST FFFF A12B 29B1 (expect FFFF A12B 29B1)
+03:37:28.549 >>> STATS
+03:37:28.666 STATS frames=34 badCrc=0 malformed=0
+03:37:28.667 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=932
+03:37:29.299 [NTP] time synced (UTC)
+03:37:30.484 [UART] 10s: frames=38(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:37:40.496 [UART] 10s: frames=58(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:37:50.492 [UART] 10s: frames=78(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:38:00.050 >>> STATS
+03:38:00.164 STATS frames=98 badCrc=0 malformed=0
+03:38:00.164 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=465
+03:38:00.489 [UART] 10s: frames=98(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:38:02.752 >>> STATS
+03:38:02.870 STATS frames=104 badCrc=0 malformed=0
+03:38:02.870 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=170
+03:38:04.956 >>> STATS
+03:38:05.069 STATS frames=108 badCrc=0 malformed=0
+03:38:05.069 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=375
+03:38:07.157 >>> STATS
+03:38:07.284 STATS frames=112 badCrc=0 malformed=0
+03:38:07.284 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=580
+03:38:09.358 >>> STATS
+03:38:09.482 STATS frames=116 badCrc=0 malformed=0
+03:38:09.483 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=783
+03:38:10.484 [UART] 10s: frames=118(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:38:11.560 >>> STATS
+03:38:11.680 STATS frames=120 badCrc=0 malformed=0
+03:38:11.680 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=985
+03:38:13.761 >>> STATS
+03:38:13.886 STATS frames=126 badCrc=0 malformed=0
+03:38:13.887 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=190
+03:38:15.965 >>> STATS
+03:38:16.082 STATS frames=130 badCrc=0 malformed=0
+03:38:16.082 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=396
+03:38:18.167 >>> STATS
+03:38:18.280 STATS frames=134 badCrc=0 malformed=0
+03:38:18.280 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=600
+03:38:20.368 >>> STATS
+03:38:20.492 STATS frames=138 badCrc=0 malformed=0
+03:38:20.492 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=803
+03:38:20.492 [UART] 10s: frames=138(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:38:22.570 >>> STATS
+03:38:22.689 STATS frames=144 badCrc=0 malformed=0
+03:38:22.689 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=7
+03:38:23.571 >>> SEND temp 245
+03:38:23.703 TEST: sent setTargetTemperature value=245.0 id=t1
+03:38:23.703 [ACK] t1 accepted=1 reason=0
+03:38:23.726 >>> SEND temp 300
+03:38:23.843 TEST: sent setTargetTemperature value=300.0 id=t2
+03:38:23.843 [ACK] t2 accepted=0 reason=3
+03:38:30.488 [UART] 10s: frames=160(+22) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:38:40.490 [UART] 10s: frames=180(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:38:50.485 [UART] 10s: frames=200(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:38:56.483 >>> SEND fan 100
+03:38:56.606 TEST: sent setFan value=100.0 id=t3
+03:38:56.606 [ACK] t3 accepted=1 reason=0
+03:39:00.491 [UART] 10s: frames=221(+21) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:39:10.487 [UART] 10s: frames=241(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:39:20.484 [UART] 10s: frames=261(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:39:30.494 [UART] 10s: frames=281(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:39:40.494 [UART] 10s: frames=301(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:39:50.490 [UART] 10s: frames=321(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:40:00.497 [UART] 10s: frames=341(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:40:10.498 [UART] 10s: frames=361(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:40:11.134 >>> SEND fan 50
+03:40:11.262 TEST: sent setFan value=50.0 id=t4
+03:40:11.262 [ACK] t4 accepted=1 reason=0
+03:40:11.287 >>> SEND fan 30
+03:40:11.401 TEST: sent setFan value=30.0 id=t5
+03:40:11.401 [ACK] t5 accepted=1 reason=0
+03:40:11.842 >>> SEND fan 20
+03:40:11.957 TEST: sent setFan value=20.0 id=t6
+03:40:11.957 [ACK] t6 accepted=1 reason=0
+03:40:12.396 >>> SEND fan 5
+03:40:12.515 TEST: sent setFan value=5.0 id=t7
+03:40:12.515 [ACK] t7 accepted=1 reason=0
+03:40:12.950 >>> SEND fan 0
+03:40:13.072 TEST: sent setFan value=0.0 id=t8
+03:40:13.073 [ACK] t8 accepted=1 reason=0
+03:40:13.615 >>> SEND fan 100
+03:40:13.741 TEST: sent setFan value=100.0 id=t9
+03:40:13.741 [ACK] t9 accepted=1 reason=0
+03:40:14.175 >>> SEND fan 101
+03:40:14.301 TEST: sent setFan value=101.0 id=t10
+03:40:14.301 [ACK] t10 accepted=0 reason=3
+03:40:14.830 >>> SEND fan -1
+03:40:14.949 TEST: sent setFan value=-1.0 id=t11
+03:40:14.949 [ACK] t11 accepted=0 reason=3
+03:40:15.385 >>> SEND fan 30
+03:40:15.505 TEST: sent setFan value=30.0 id=t12
+03:40:15.505 [ACK] t12 accepted=1 reason=0
+03:40:16.041 >>> SEND start
+03:40:16.165 TEST: sent start id=t13
+03:40:16.165 [ACK] t13 accepted=1 reason=0
+03:40:16.594 >>> SEND stop
+03:40:16.709 TEST: sent stop id=t14
+03:40:16.710 [ACK] t14 accepted=1 reason=0
+03:40:20.488 [UART] 10s: frames=392(+31) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:40:30.490 [UART] 10s: frames=412(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:40:40.493 [UART] 10s: frames=432(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:40:50.493 [UART] 10s: frames=452(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:41:00.486 [UART] 10s: frames=472(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:41:07.344 >>> SEND fan 50
+03:41:07.461 TEST: sent setFan value=50.0 id=t15
+03:41:07.461 [ACK] t15 accepted=1 reason=0
+03:41:10.491 [UART] 10s: frames=493(+21) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:41:12.565 >>> STATS
+03:41:12.692 STATS frames=499 badCrc=0 malformed=0
+03:41:12.692 STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=174
+03:41:16.573 >>> SEND fan 100
+03:41:16.698 TEST: sent setFan value=100.0 id=t16
+03:41:16.698 [ACK] t16 accepted=1 reason=0
+03:41:20.489 [UART] 10s: frames=514(+21) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:41:30.499 [UART] 10s: frames=536(+22) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:41:40.487 [UART] 10s: frames=556(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:41:50.494 [UART] 10s: frames=576(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:42:00.496 [UART] 10s: frames=596(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:42:10.490 [UART] 10s: frames=616(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:42:20.487 [UART] 10s: frames=636(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:42:30.486 [UART] 10s: frames=652(+16) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:42:40.498 [UART] 10s: frames=672(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:42:50.489 [UART] 10s: frames=692(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:43:00.486 [UART] 10s: frames=712(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:43:10.493 [UART] 10s: frames=732(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:43:20.489 [UART] 10s: frames=752(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:43:30.499 [UART] 10s: frames=772(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:43:40.492 [UART] 10s: frames=792(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:43:50.492 [UART] 10s: frames=812(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:44:00.486 [UART] 10s: frames=832(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:44:10.490 [UART] 10s: frames=852(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:44:20.493 [UART] 10s: frames=872(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:44:30.491 [UART] 10s: frames=892(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:44:40.490 [UART] 10s: frames=912(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:44:50.491 [UART] 10s: frames=932(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:45:00.498 [UART] 10s: frames=952(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:45:10.491 [UART] 10s: frames=972(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:45:20.495 [UART] 10s: frames=992(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:45:30.502 [UART] 10s: frames=1012(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:45:40.492 [UART] 10s: frames=1032(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:45:50.495 [UART] 10s: frames=1052(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:46:00.501 [UART] 10s: frames=1072(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:46:10.494 [UART] 10s: frames=1092(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:46:20.502 [UART] 10s: frames=1112(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:46:30.499 [UART] 10s: frames=1132(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)

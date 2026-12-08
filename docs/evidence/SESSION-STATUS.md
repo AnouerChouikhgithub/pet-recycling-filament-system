@@ -1,5 +1,8 @@
 # Session Status
 
+> **Historical record, kept as evidence.** This is not the current status of the
+> machine. The current status is the table in the repository README.
+
 Date: 2026-12-01.  Owner: Anouer.  Branch: feat/firmware-v2.
 
 ## 2026-12-03: tethered run with 12 V ON (partial: fan path dead, API blocked)
@@ -8,7 +11,7 @@ Branch `chore/e2e-bench`.  Mega COM14 (9600), ESP32 COM13 (115200), TEST_MODE 1
 on both.  Machine 12 V **ON**; heater cartridge and stepper **unplugged**
 (owner-confirmed).  No firmware was edited and nothing was reflashed.
 
-Serial evidence: `firmware/tests/logs/bench_20261203_033709_mega.log` and
+Serial evidence: `docs/evidence/bench-logs/bench_20261203_033709_mega.log` and
 `bench_20261203_033709_esp32.log` (driver: `firmware/tests/bench_session.py`,
 which keeps both consoles open for the whole session and is fed by a command
 file; opening a port resets both boards, so the single boot at 03:37:10 is the
@@ -110,7 +113,7 @@ bench tests, measured 2026-12-02/03"; logs `uart_link_20261202_233619_*`
   The A4988 wording was updated in `README.md`, `docs/README-wiring.md` and
   the checklist here (commit `docs: stepper driver is A4988`).  Remaining
   "DRV8825" strings are in the drawing generators and generated artwork
-  (`docs/make_schematic.py`, `docs/build_fritzing.py`, `docs/wiring-netlist.csv`
+  (`docs/build_fritzing.py`, `docs/wiring-netlist.csv`
   and the SVG/PDF/FZZ exports) - renaming those means regenerating the
   Fritzing/SVG assets, so they were left alone.
 
@@ -157,7 +160,7 @@ on both sides.
 
 ### Result: all 9 link tests PASS, from real serial output
 
-Logs: `firmware/tests/logs/uart_link_<stamp>_{mega,esp32,results}.txt`.
+Logs: `docs/evidence/bench-logs/uart_link_<stamp>_{mega,esp32,results}.txt`.
 
 | # | Test | Result | Evidence |
 |---|---|---|---|

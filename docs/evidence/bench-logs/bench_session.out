@@ -1,0 +1,106 @@
+# logs: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\bench_20261203_033709_mega.log | C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\bench_20261203_033709_esp32.log
+# settling 5 s ...
+# ready: write commands to C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\bench_cmd.txt
+# >>> status
+# mega: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# esp32: STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=741
+# >>> b
+# ===== PHASE B =====
+# B boot: Boot complete: heater OFF, motor stopped, state IDLE.
+# B mode: mode=REMOTE SIM_SENSOR=0 CTRL_LOOP_MS=200 WDT_ENABLE=0 TEST_MODEstate=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# B CRC: esp=OK | mega=OK | PASS
+# B frames: recording 30 s ...
+# B frames: 34 -> 98 (+64), badCrc +0, malformed +0 | STATS frames=98 badCrc=0 malformed=0 | PASS
+# B temp: 10/10 pairs, worst |delta| 0 dC | [(167, 167, 0), (167, 167, 0), (167, 167, 0), (167, 167, 0), (167, 167, 0)]
+# B temp245: id=t1 accepted=1 reason=0 | [ACK] t1 accepted=1 reason=0
+# B temp300: id=t2 accepted=0 reason=3 | [ACK] t2 accepted=0 reason=3
+# B state: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# B idle: state=0 fault=0 -> PASS
+# >>> fan 100
+# fan 100: ack id=t3 accepted=1 reason=0 | [ACK] t3 accepted=1 reason=0
+# fan 100: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> fan 50
+# fan 50: ack id=t4 accepted=1 reason=0 | [ACK] t4 accepted=1 reason=0
+# fan 50: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> fan 30
+# fan 30: ack id=t5 accepted=1 reason=0 | [ACK] t5 accepted=1 reason=0
+# fan 30: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=30
+# >>> fan 20
+# fan 20: ack id=t6 accepted=1 reason=0 | [ACK] t6 accepted=1 reason=0
+# fan 20: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=20
+# >>> fan 5
+# fan 5: ack id=t7 accepted=1 reason=0 | [ACK] t7 accepted=1 reason=0
+# fan 5: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=20
+# >>> fan 0
+# fan 0: ack id=t8 accepted=1 reason=0 | [ACK] t8 accepted=1 reason=0
+# fan 0: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=0
+# >>> fan 100
+# fan 100: ack id=t9 accepted=1 reason=0 | [ACK] t9 accepted=1 reason=0
+# fan 100: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> fan 101
+# fan 101: ack id=t10 accepted=0 reason=3 | [ACK] t10 accepted=0 reason=3
+# fan 101: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> fan -1
+# fan -1: ack id=t11 accepted=0 reason=3 | [ACK] t11 accepted=0 reason=3
+# fan -1: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> fan 30
+# fan 30: ack id=t12 accepted=1 reason=0 | [ACK] t12 accepted=1 reason=0
+# fan 30: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=30
+# >>> start
+# start: id=t13 accepted=1 reason=0 | state=1 fan=100 | state=1 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> stop
+# stop: id=t14 accepted=1 reason=0 | state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=30
+# >>> fan 50
+# fan 50: ack id=t15 accepted=1 reason=0 | [ACK] t15 accepted=1 reason=0
+# fan 50: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=50
+# >>> status
+# mega: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=50
+# esp32: STATS temp10=167 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=174
+# >>> fan 100
+# fan 100: ack id=t16 accepted=1 reason=0 | [ACK] t16 accepted=1 reason=0
+# fan 100: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> reset-arm
+# armed at mega line index 421
+# >>> reset-check
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# post-reset: state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> q
+# closed

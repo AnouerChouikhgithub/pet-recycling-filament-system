@@ -1,0 +1,5 @@
+23:28:50.566 ### capture start 2026-10-06 23:28:50.554 port=COM15 baud=115200 seconds=5 send='UART_TEST' sendDelaySec=0 reset=False
+23:28:53.598 ### SENT: 'UART_TEST'
+23:28:53.649 [MQTT] connecting...
+23:28:53.651 [MQTT] disconnected, reason 0
+23:28:58.624 ### capture end

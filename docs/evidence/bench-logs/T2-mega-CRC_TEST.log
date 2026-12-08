@@ -1,0 +1,18 @@
+23:24:33.927 ### capture start 2026-10-06 23:24:33.920 port=COM9 baud=9600 seconds=5 send='CRC_TEST' sendDelaySec=0 reset=False
+23:24:36.939 ### SENT: 'CRC_TEST'
+23:24:36.968 ste=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:36.969 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:36.969 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:36.969 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:36.969 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:36.969 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:36.998 CRC_TEST FFFF A12B 29B1
+23:24:37.228 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:37.829 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:38.431 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:39.030 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:39.613 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:40.227 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:40.825 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:41.429 state=0 temp=338 dC duty=0 dP steps=0 fault=0
+23:24:41.961 ### capture end

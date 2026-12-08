@@ -1,0 +1,45 @@
+23:33:33.641 ### capture start 2026-10-06 23:33:33.624 port=COM9 baud=9600 seconds=20 send='' sendDelaySec=0 reset=False
+23:33:36.704 statate=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:36.707 mp=309 dC duty=0 dP steps=0 fault=0
+23:33:36.707 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:36.707 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:36.707 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:36.708 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:36.709 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:36.709 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:36.711 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:36.737 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:37.337 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:37.926 state=0 temp=306 dC duty=0 dP steps=0 fault=0
+23:33:38.520 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:39.113 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:39.737 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:40.331 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:40.916 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:41.531 state=0 temp=307 dC duty=0 dP steps=0 fault=0
+23:33:42.133 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:42.737 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:43.322 state=0 temp=305 dC duty=0 dP steps=0 fault=0
+23:33:43.905 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:44.533 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:45.131 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:45.707 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:46.305 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:46.912 state=0 temp=308 dC duty=0 dP steps=0 fault=0
+23:33:47.517 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:48.117 state=0 temp=310 dC duty=0 dP steps=0 fault=0
+23:33:48.707 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:49.314 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:49.913 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:50.506 state=0 temp=309 dC duty=0 dP steps=0 fault=0
+23:33:51.103 state=0 temp=311 dC duty=0 dP steps=0 fault=0
+23:33:51.723 state=0 temp=324 dC duty=0 dP steps=0 fault=0
+23:33:52.325 state=0 temp=317 dC duty=0 dP steps=0 fault=0
+23:33:52.920 state=0 temp=317 dC duty=0 dP steps=0 fault=0
+23:33:53.518 state=0 temp=317 dC duty=0 dP steps=0 fault=0
+23:33:54.102 state=0 temp=318 dC duty=0 dP steps=0 fault=0
+23:33:54.697 state=0 temp=318 dC duty=0 dP steps=0 fault=0
+23:33:55.305 state=0 temp=321 dC duty=0 dP steps=0 fault=0
+23:33:55.909 state=0 temp=316 dC duty=0 dP steps=0 fault=0
+23:33:56.497 state=0 temp=316 dC duty=0 dP steps=0 fault=0
+23:33:56.698 ### capture end

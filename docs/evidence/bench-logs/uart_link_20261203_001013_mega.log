@@ -1,0 +1,62 @@
+00:10:14.859 Boot complete: heater OFF, motor stopped, state IDLE.
+00:10:15.402 mode=REMOTE SIM_SENSOR=0 CTRL_LOOP_MS=200 WDT_ENABLE=0 TEST_MODEstate=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:16.054 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:16.597 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:17.248 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:17.790 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:18.444 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:18.992 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:19.646 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:20.194 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:20.496 >>> COUNTERS
+00:10:20.629 COUNTERS frames=6 badCrc=0 framing=0 oversize=0 hbRx=6
+00:10:20.844 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:21.391 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:21.648 >>> COUNTERS
+00:10:21.826 COUNTERS frames=7 badCrc=0 framing=0 oversize=0 hbRx=7
+00:10:22.043 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:22.588 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:23.238 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:23.782 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:24.436 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:24.978 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:25.630 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:26.177 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:26.828 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:27.374 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:28.022 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:28.566 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:29.219 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:29.766 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:30.421 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:30.966 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:31.619 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:32.160 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:32.819 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:33.368 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:34.022 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:34.567 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:35.215 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:35.761 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:36.416 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:36.960 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:37.615 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:38.159 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:38.812 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:39.355 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:40.007 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:40.554 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:41.210 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:41.752 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:42.405 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:42.949 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:43.604 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:44.151 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:44.803 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:45.347 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:45.998 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:46.546 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:47.198 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:47.741 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:10:47.851 >>> COUNTERS
+00:10:47.958 COUNTERS frames=33 badCrc=0 framing=0 oversize=0 hbRx=33

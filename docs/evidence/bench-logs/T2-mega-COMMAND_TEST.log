@@ -1,0 +1,19 @@
+23:24:50.805 ### capture start 2026-10-06 23:24:50.787 port=COM9 baud=9600 seconds=5 send='COMMAND_TEST' sendDelaySec=0 reset=False
+23:24:53.823 ### SENT: 'COMMAND_TEST'
+23:24:53.861 state=0 temp=336 dC duty=0 dP steps=0 fault=0
+23:24:53.863 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:53.864 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:53.864 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:53.865 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:53.925 $3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295*9ED6
+23:24:53.925 COMMAND_TEST_SENT
+23:24:54.018 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:54.613 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:55.229 state=0 temp=338 dC duty=0 dP steps=0 fault=0
+23:24:55.818 state=0 temp=338 dC duty=0 dP steps=0 fault=0
+23:24:56.411 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:56.999 state=0 temp=338 dC duty=0 dP steps=0 fault=0
+23:24:57.627 state=0 temp=338 dC duty=0 dP steps=0 fault=0
+23:24:58.212 state=0 temp=337 dC duty=0 dP steps=0 fault=0
+23:24:58.811 state=0 temp=338 dC duty=0 dP steps=0 fault=0
+23:24:58.844 ### capture end
