@@ -41,6 +41,11 @@ $3W,<ver>,<type>,<seq>[,<field>...]*<CRC16-hex>\r\n
   no retransmission, nothing is rejected because of a gap.
 - Maximum frame size on the wire: 96 bytes including `$`, `*CRC` and
   CRLF (MAX_FRAME_BYTES on both sides).
+- Widest frames measured on this build (host test `test_main.cpp` prints
+  both numbers and fails if either grows past the limit): **T = 68 bytes**
+  (negative temp10, 10-digit uptime, three 3-digit fan percents) and
+  **C = 92 bytes** (36-character UUID commandId + `setTargetTemperature` +
+  a 10-digit expiresAt).  Both stay under 96.
 - **CRC-16/CCITT-FALSE**: poly 0x1021, init 0xFFFF, no reflection,
   xor-out 0, computed over ALL bytes from `$` (inclusive) up to but NOT
   including `*`.  The CRC hex is 4 uppercase digits.
@@ -54,7 +59,10 @@ $3W,<ver>,<type>,<seq>[,<field>...]*<CRC16-hex>\r\n
 | `"12345678"` | `0xA12B` |
 | `"123456789"` (canonical check value) | `0x29B1` |
 | `"$3W,1,T,0,2450,245,20,3,500,0,0,1000"` (T body, v1.0 without fanPct) | `0x2C6E` |
-| `"$3W,1,T,0,2450,245,20,3,500,0,0,1000,100"` (T body with fanPct, current) | `0x4139` |
+| `"$3W,1,T,0,2450,245,20,3,500,0,0,1000,100"` (T body with fanPct, older Mega) | `0x4139` |
+| `"$3W,1,T,0,2450,245,20,3,500,0,0,1000,100,100,60"` (T body with fanPct + fanAPct + fanBPct, current) | `0x1E92` |
+| `"$3W,1,T,7,2510,245,55,3,1250,0,0,4294967295,40,40,20"` (T body, 10-digit uptime) | `0x34B3` |
+| `"$3W,1,C,1,12345678-1234-1234-1234-123456789012,setTargetTemperature,2450,4294967295"` (C body, 36-char UUID id) | `0x4BB8` |
 | `"$3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295"` (C body) | `0x9ED6` |
 | `"$3W,1,H,0"` (H body) | `0x7FE7` |
 
@@ -67,7 +75,7 @@ independent PowerShell reference implementation).
 
 | Type | Direction | Rate | Fields (after seq) |
 |---|---|---|---|
-| `T` | Mega -> ESP32 | 1 Hz | temp10, setpoint C, dutyPct, state, steps/s, fault, flags, uptimeMs, fanPct |
+| `T` | Mega -> ESP32 | 1 Hz | temp10, setpoint C, dutyPct, state, steps/s, fault, flags, uptimeMs, fanPct, fanAPct, fanBPct |
 | `H` | both ways | 1 Hz | none |
 | `C` | ESP32 -> Mega | on demand | commandId, type, value10, expiresAt |
 | `A` | Mega -> ESP32 | per C | commandId, accepted(0/1), reasonCode |
@@ -78,13 +86,17 @@ independent PowerShell reference implementation).
 - `fault` = Mega FaultCode: 0 NONE, 1 SENSOR, 2 OVERTEMP, 3 HEATER_NO_RISE,
   4 THERMAL_RUNAWAY, 5 COLD_EXTRUSION, 6 WATCHDOG.
 - `flags` = reserved (0 today).
-- `fanPct` = the fan percentage the Mega is ACTUALLY driving (0..100, after
-  the safety floor in `fan.cpp`), appended after `uptimeMs`. It is additive:
-  the version stays 1, an older Mega omits it and the gateway then reports no
-  fan speed (never 0 %), and an older gateway stops parsing after `uptimeMs`
-  and ignores it. The gateway publishes it as `fanSpeed` (first-class percent)
-  together with `fanState` = `fanPct > 0`; for one release it also mirrors the
-  value into `extra.fanPercent` so pre-upgrade web builds keep showing it.
+- `fanPct`, `fanAPct`, `fanBPct` = the fan percentage the Mega is ACTUALLY
+  driving on the L298N channels (0..100, after the per-channel safety floor in
+  `fan.cpp`), appended after `uptimeMs`.  `fanPct` is `max(A, B)`; then come
+  channel A and channel B in that order.  All three are additive and the
+  version stays 1: an older Mega omits them and the gateway then reports no fan
+  speed (never 0 %), and an older gateway stops parsing after `uptimeMs` and
+  ignores them.  The gateway publishes `fanSpeed` = `max(A, B)`, `fanSpeedA`
+  and `fanSpeedB` (first-class percents) and `fanState` = `fanSpeed > 0`; for
+  one release it also mirrors `fanSpeed` into `extra.fanPercent` so a
+  pre-upgrade web build keeps showing a value.  `setFan` writes both channels,
+  `setFanA` / `setFanB` write one channel each.
 - `value10` = command value * 10 (integer wire format; 0 when the command
   takes no value).  For `setMotorSpeed` this is **steps/s** x 10 (the gateway
   has already converted the percent it received).  `expiresAt` = epoch seconds; the Mega NACKs
@@ -93,7 +105,7 @@ independent PowerShell reference implementation).
 ### Example frames
 
 ```
-$3W,1,T,0,2450,245,20,3,500,0,0,1000*2C6E\r\n     telemetry: 245.0 C, sp 245, duty 20%, RUNNING, 500 st/s
+$3W,1,T,0,2450,245,20,3,500,0,0,1000,100,100,60*1E92\r\n   telemetry: 245.0 C, sp 245, duty 20%, RUNNING, 500 st/s, fan A 100 %, fan B 60 %
 $3W,1,H,0*7FE7\r\n                                 heartbeat
 $3W,1,C,1,testcmd,setTargetTemperature,2450,4294967295*9ED6\r\n
 $3W,1,A,0,testcmd,1,0*...\r\n                      ACK accepted, reason 0 (NACK_OK)
@@ -125,7 +137,9 @@ are refused explicitly - never silently accepted.
 | `stop` | none | heater + motor off (SM_COOLING) | NACK_INVALID_STATE if already IDLE/COOLING |
 | `setTargetTemperature` | deg C, [20, 260] | PID target (slew-ramped) | NACK_INVALID_VALUE out of range |
 | `setMotorSpeed` | PERCENT (0, 100] at the gateway -> steps/s (0, 2500] on this link | stepper rate (live update, clamped) | NACK_INVALID_VALUE out of range; 0 % rejected by the gateway before forwarding (reason 3) |
-| `setFan` | % [0,100] | requested fan speed (L298N, both fans); applied only while IDLE and cold, otherwise forced to 100 % (hotend fan safety floor, see fan.cpp) | NACK_INVALID_VALUE out of range; accepted does not mean applied |
+| `setFan` | % [0,100] | requested fan speed for BOTH L298N channels; applied only while IDLE and cold, otherwise forced to 100 % (hotend fan safety floor, see fan.cpp) | NACK_INVALID_VALUE out of range; accepted does not mean applied |
+| `setFanA` | % [0,100] | requested speed for channel A only (ENA); the same floor is applied to channel A on its own | NACK_INVALID_VALUE out of range; the other channel is unchanged; accepted does not mean applied |
+| `setFanB` | % [0,100] | requested speed for channel B only (ENB); the same floor is applied to channel B on its own | NACK_INVALID_VALUE out of range; the other channel is unchanged; accepted does not mean applied |
 
 - Unknown type -> NACK_UNKNOWN_COMMAND.  Malformed fields -> NACK_BAD_FORMAT.
 - expiresAt == 0 -> NACK_EXPIRED (the ESP32 enforces real expiry with its
@@ -171,7 +185,8 @@ Topics (must match the backend MqttTopicBuilder and mosquitto ACL):
 
 ```json
 {"temperature":245.2,"targetTemperature":245.0,"heaterState":true,
- "motorState":true,"motorSpeed":500,"status":"extruding"}
+ "motorState":true,"motorSpeed":500,"fanState":true,"fanSpeed":100,
+ "fanSpeedA":100,"fanSpeedB":60,"status":"extruding","faultCode":0}
 ```
 
   - temperature: temp10/10.  targetTemperature: Mega setpoint.
@@ -182,9 +197,15 @@ Topics (must match the backend MqttTopicBuilder and mosquitto ACL):
   - status mapping: IDLE->idle, HEATING->heating, READY->heating,
     RUNNING->extruding, PAUSED->paused, COOLING->idle, FAULT->error
     (also "error" whenever fault != 0).
-  - fanState, filamentSpeed, filamentDiameter, energyConsumption are NOT
-    reported (no hardware) and never invented.  recordedAt is omitted so
-    the backend stamps ingestion time.
+  - fanSpeed = max(fanSpeedA, fanSpeedB); fanSpeedA / fanSpeedB are the
+    APPLIED percent of each L298N channel (feat/controls-v2).  A channel the
+    Mega did not report is left OUT of the JSON ("not reported"), never sent
+    as 0.
+  - faultCode = the Mega FaultCode, 0-6, published in EVERY telemetry
+    message (0 = NONE).  status is "error" whenever faultCode != 0.
+  - filamentSpeed, filamentDiameter, energyConsumption are NOT reported (no
+    hardware) and never invented.  recordedAt is omitted so the backend
+    stamps ingestion time.
 - Publish cadence: every 2 s (backend budget is 2 msg/s per machine), and
   only when the last T frame is fresh (< UART_LINK_TIMEOUT_MS old).
 - Status: `{"online":true}` retained on connect; Last Will

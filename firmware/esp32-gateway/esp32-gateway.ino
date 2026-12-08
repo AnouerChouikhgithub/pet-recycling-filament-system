@@ -161,7 +161,9 @@ typedef struct {
     int32_t stepsPerSec;     // stepper rate
     uint8_t fault;           // Mega FaultCode
     uint32_t uptimeMs;
-    int16_t fanPct;          // applied fan percent 0..100, -1 = not reported
+    int16_t fanPct;          // applied max(A,B) percent, -1 = not reported
+    int16_t fanAPct;         // applied channel A percent, -1 = not reported
+    int16_t fanBPct;         // applied channel B percent, -1 = not reported
 } MegaTelemetry;
 
 static MegaTelemetry mega;
@@ -311,7 +313,7 @@ static constexpr uint32_t CMD_MAX_FUTURE_S = 60UL; // v2: issuedAt future tolera
  * it.  No heater-power or raw-duty command is added. */
 static const char *const knownCommands[] = {
     "start", "pause", "resume", "stop",
-    "setTargetTemperature", "setMotorSpeed", "setFan",
+    "setTargetTemperature", "setMotorSpeed", "setFan", "setFanA", "setFanB",
     "clear"
 };
 
@@ -391,30 +393,54 @@ static void sendTelemetry(void)
     /* motorSpeed is PERCENT 0-100 in the shared contract: the Mega
      * reports steps/s, the gateway converts (only here). */
     int motorPercent = motorStepsToPercent((float)mega.stepsPerSec);
-    /* fanState is the Mega's applied fan output; extra.fanPercent carries the
-     * percentage the shared contract has no first-class column for yet. */
+    /* Fan channels: fanSpeedA / fanSpeedB are the APPLIED percent of each
+     * L298N channel, fanSpeed keeps its meaning = max(A, B), and fanState is
+     * "some fan moving".  A channel the Mega did not report stays OUT of the
+     * JSON ("not reported") and is never published as 0. */
     char fanJson[96];
+    char fanAB[64];
     fanJson[0] = '\0';
-    if (mega.fanPct >= 0) {
-        /* fanSpeed is the first-class channel; extra.fanPercent is kept for one
-         * release so an older web build still shows the value. */
-        snprintf(fanJson, sizeof(fanJson),
-                 "\"fanState\":%s,\"fanSpeed\":%d,\"extra\":{\"fanPercent\":%d},",
-                 (mega.fanPct > 0) ? "true" : "false",
-                 (int)mega.fanPct, (int)mega.fanPct);
+    fanAB[0] = '\0';
+    {
+        int percentA = (mega.fanAPct >= 0) ? (int)mega.fanAPct : -1;
+        int percentB = (mega.fanBPct >= 0) ? (int)mega.fanBPct : -1;
+        int fanMax = -1;
+        if (percentA >= 0 || percentB >= 0) {
+            fanMax = (percentA > percentB) ? percentA : percentB;
+        } else if (mega.fanPct >= 0) {
+            fanMax = (int)mega.fanPct;   /* older Mega: one shared value */
+        }
+        if (fanMax >= 0) {
+            /* fanSpeed is the first-class channel; extra.fanPercent is kept for
+             * one release so an older web build still shows the value. */
+            snprintf(fanJson, sizeof(fanJson),
+                     "\"fanState\":%s,\"fanSpeed\":%d,"
+                     "\"extra\":{\"fanPercent\":%d},",
+                     (fanMax > 0) ? "true" : "false", fanMax, fanMax);
+        }
+        if (percentA >= 0) {
+            snprintf(fanAB, sizeof(fanAB), "\"fanSpeedA\":%d,", percentA);
+        }
+        if (percentB >= 0) {
+            size_t used = strlen(fanAB);
+            snprintf(fanAB + used, sizeof(fanAB) - used,
+                     "\"fanSpeedB\":%d,", percentB);
+        }
     }
-    char json[320];
+    char json[384];
     int n = snprintf(json, sizeof(json),
         "{\"temperature\":%.1f,\"targetTemperature\":%.1f,"
         "\"heaterState\":%s,\"motorState\":%s,\"motorSpeed\":%d,"
-        "%s\"status\":\"%s\"}",
+        "%s%s\"status\":\"%s\",\"faultCode\":%u}",
         mega.temp10 / 10.0,
         (double)mega.setpoint,
         (mega.dutyPct > 0) ? "true" : "false",
         (mega.stepsPerSec > 0) ? "true" : "false",
         motorPercent,
         fanJson,
-        statusFromState(mega.state, mega.fault));
+        fanAB,
+        statusFromState(mega.state, mega.fault),
+        (unsigned)mega.fault);
     if (n < 0 || n >= (int)sizeof(json)) {
         Serial.println("[TEL] JSON overflow (bug)");
         return;
@@ -682,7 +708,12 @@ void handleMqttCommand(const char *topic, char *json)
                 }
                 return;
             }
-        } else if (strcmp(c.type, "setFan") == 0) {
+        } else if (strcmp(c.type, "setFan") == 0 ||
+                   strcmp(c.type, "setFanA") == 0 ||
+                   strcmp(c.type, "setFanB") == 0) {
+            /* setFan drives both L298N channels, setFanA / setFanB one each;
+             * the percent range is the same for all three.  The Mega applies
+             * the per-channel safety floor, so acceptance is not "applied". */
             if (!(c.value >= 0.0f && c.value <= GW_FAN_MAX)) {
                 Serial.println("[CMD] reject: fan value out of range");
                 publishEvent("{\"type\":\"command_rejected\",\"reason\":\"value_out_of_range\"}");
@@ -825,10 +856,24 @@ static void parseFrame(char *f)
          * and simply reports no fan speed. */
         char *afterUptime = NULL;
         mega.uptimeMs = (uint32_t)strtoul(q, &afterUptime, 10);
+        /* fanPct, fanAPct and fanBPct are all optional and additive, so a
+         * Mega without them still parses and reports no fan speed at all. */
         mega.fanPct = -1;
+        mega.fanAPct = -1;
+        mega.fanBPct = -1;
         if (afterUptime != NULL && *afterUptime == ',') {
-            long fan = strtol(afterUptime + 1, NULL, 10);
+            char *afterFan = NULL;
+            long fan = strtol(afterUptime + 1, &afterFan, 10);
             if (fan >= 0 && fan <= 100) mega.fanPct = (int16_t)fan;
+            if (afterFan != NULL && *afterFan == ',') {
+                char *afterA = NULL;
+                long fanA = strtol(afterFan + 1, &afterA, 10);
+                if (fanA >= 0 && fanA <= 100) mega.fanAPct = (int16_t)fanA;
+                if (afterA != NULL && *afterA == ',') {
+                    long fanB = strtol(afterA + 1, NULL, 10);
+                    if (fanB >= 0 && fanB <= 100) mega.fanBPct = (int16_t)fanB;
+                }
+            }
         }
         mega.valid = true;
         mega.frameMs = millis();
@@ -1050,9 +1095,14 @@ static void handleTestLine(char *line)
             sendTestCommand("setMotorSpeed", true, (float)atof(k3));
         } else if (n >= 2 && strcmp(k2, "fan") == 0) {
             sendTestCommand("setFan", true, (float)atof(k3));
+        } else if (n >= 2 && strcmp(k2, "fana") == 0) {
+            sendTestCommand("setFanA", true, (float)atof(k3));
+        } else if (n >= 2 && strcmp(k2, "fanb") == 0) {
+            sendTestCommand("setFanB", true, (float)atof(k3));
         } else {
             Serial.println("TEST: usage: SEND start|stop|pause|resume|"
-                           "temp <C>|speed <pct>|fan <pct>");
+                           "temp <C>|speed <pct>|fan <pct>|fana <pct>|"
+                           "fanb <pct>");
         }
         return;
     }

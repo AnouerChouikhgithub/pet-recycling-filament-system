@@ -60,7 +60,19 @@ typedef enum {
 #define CMD_SET_TARGET_TEMP       "setTargetTemperature"
 #define CMD_SET_MOTOR_SPEED       "setMotorSpeed"
 #define CMD_SET_FAN               "setFan"
+/* v2: the two fans can be commanded separately.  Same 0-100 % range and
+ * the same fan.cpp floor as setFan; setFan links both again. */
+#define CMD_SET_FAN_A             "setFanA"
+#define CMD_SET_FAN_B             "setFanB"
+#define CMD_SET_FAN_A             "setFanA"
+#define CMD_SET_FAN_B             "setFanB"
 #define CMD_CLEAR                 "clear"
+
+/* Fan commands: one percent value (0-100 on the wire as value10 0-1000).
+ * setFan drives BOTH L298N channels, setFanA drives channel A and setFanB
+ * drives channel B.  All three share the same range check and the same
+ * NACK_INVALID_VALUE code, and none of them can go below the per-channel
+ * safety floor in fan.cpp: accepted does not mean the value is applied. */
 
 void stateMachineSetOperationMode(uint8_t mode);
 uint8_t stateMachineOperationMode(void);

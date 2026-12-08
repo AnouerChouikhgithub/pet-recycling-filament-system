@@ -37,6 +37,12 @@
  * NACK_UNSUPPORTED; unknown names NACK_UNKNOWN_COMMAND; out-of-range
  * values NACK_INVALID_VALUE.  Nothing is silently accepted.
  *
+ * Fan commands (v3): setFan drives BOTH L298N channels, setFanA drives
+ * channel A only, setFanB drives channel B only.  All three take a percent
+ * 0..100 (value10 0..1000) and all three are subject to the per-channel
+ * safety floor in fan.cpp.  The T frame reports the applied fanPct (max of
+ * the two) plus fanAPct and fanBPct.
+ *
  * Control-path rules:
  *   - fixed-rate loop with correct elapsed-time dt (no division by zero)
  *   - no delay() in the control path
@@ -302,10 +308,13 @@ static void sendTFrame(uint32_t nowMs)
     /* The applied fan percent is what the L298N is actually driving, after
      * the safety floor in fan.cpp — the real value, not the request. */
     int32_t fanPct = (int32_t)(fanAppliedPercent() + 0.5f);
+    int32_t fanAPct = (int32_t)(fanAppliedPercentA() + 0.5f);
+    int32_t fanBPct = (int32_t)(fanAppliedPercentB() + 0.5f);
 
     int n = protocolBuildTelemetry(frame, (int)sizeof(frame), txSeq,
                                    temp10, setpoint, dutyPct, state, steps,
-                                   fault, flags, uptimeMs, fanPct);
+                                   fault, flags, uptimeMs, fanPct, fanAPct,
+                                   fanBPct);
     if (n <= 0 || n >= (int)sizeof(frame)) return;
     if (Serial1.availableForWrite() < n) return; // drop, never block
     Serial1.write((const uint8_t *)frame, (size_t)n);
@@ -349,8 +358,14 @@ static void handleCommand(const char *commandId, const char *type,
         if (newSpeed > 0.0f) {
             stepperSetSpeed(newSpeed);       // clamped in stepper.cpp
         }
+        /* setFan drives both channels; setFanA / setFanB drive one each.
+         * All three values (0..1000) were validated above. */
         if (strcmp(type, CMD_SET_FAN) == 0) {
-            (void)fanSetRequested((float)value10 / 10.0f);  // validated above
+            (void)fanSetRequested((float)value10 / 10.0f);
+        } else if (strcmp(type, CMD_SET_FAN_A) == 0) {
+            (void)fanSetRequestedA((float)value10 / 10.0f);
+        } else if (strcmp(type, CMD_SET_FAN_B) == 0) {
+            (void)fanSetRequestedB((float)value10 / 10.0f);
         }
     } else if (strcmp(type, CMD_SET_TARGET_TEMP) == 0) {
         /* rejected setpoint: keep the old one (no state change) */
@@ -455,7 +470,9 @@ static void testModeTick(void)
                 int n = protocolBuildTelemetry(f, (int)sizeof(f), txSeq,
                                                2450, 245, 50, 3, 500.0f, 0, 0,
                                                uptimeMs,
-                                               (int32_t)(fanAppliedPercent() + 0.5f));
+                                               (int32_t)(fanAppliedPercent() + 0.5f),
+                                               (int32_t)(fanAppliedPercentA() + 0.5f),
+                                               (int32_t)(fanAppliedPercentB() + 0.5f));
                 if (n > 0) { Serial1.write((const uint8_t *)f, n); txSeq++;
                              Serial.println("TELEMETRY_TEST_SENT"); }
             }
@@ -566,10 +583,14 @@ void loop()
          * printf has no float support, so %f would print garbage. */
         int32_t temp10 = (int32_t)(temperature * 10.0f);
         int32_t duty10 = (int32_t)(heaterDutyLast * 10.0f);
-        debugPrint("state=%d temp=%d dC duty=%d dP steps=%d fault=%d fan=%d\n",
+        /* fan= stays first (it is the max) so the bench scripts keep
+         * parsing it; fanA= and fanB= are appended after it. */
+        debugPrint("state=%d temp=%d dC duty=%d dP steps=%d fault=%d fan=%d "
+                   "fanA=%d fanB=%d\n",
                    (int)stateMachineGetState(), (int)temp10, (int)duty10,
                    (int)stepperStepsPerSec(), (int)safetyFaultCode(),
-                   (int)fanAppliedPercent());
+                   (int)fanAppliedPercent(), (int)fanAppliedPercentA(),
+                   (int)fanAppliedPercentB());
     }
 
     /* Frames out to the ESP32 (1 Hz each; dropped instead of blocking). */
