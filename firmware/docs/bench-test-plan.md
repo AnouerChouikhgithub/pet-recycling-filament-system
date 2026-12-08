@@ -173,10 +173,11 @@ run, so its `fan=100` is the SENSOR-fault floor, not the link-loss floor, and
 its "pause on link loss" policy could not be observed from FAULT.  Re-run
 this test with a healthy probe before trusting the link-loss pause.
 
-## Fan A/B tests (feat/controls-v2) - NOT RUN (2026-12-09 run: telemetry link dead)
+## Fan A/B tests (feat/controls-v2) - 16, 17, 18, 19, 21 PASS on 2026-12-09, 20 NOT RUN
 
-See "2026-12-09 - controls-v2 flash session" at the end of this file for the
-run that was attempted and the reason the six steps could not be judged.
+See "2026-12-08 23:48-23:54 UTC (12 V ON)" at the end of this file for the
+results, the applied values and the owner's observation of each fan.  The first
+attempt that day could not run because the Mega -> ESP32 UART was dead.
 
 Six new steps for the fan wiring semantics.  They need the two L298N channels
 on separate fan plugs, so the operator can see which channel moves.  Run them
@@ -650,7 +651,7 @@ Conclusion: the Mega transmits; the bytes do not arrive at the ESP32 pin.  That
 points at the physical line (contact at pin 18, the 1k/2k divider, or GPIO16),
 not at the transmission code.  Not proven: the one good run was not repeatable.
 
-### Bench tests 16-21 - NOT RUN
+### Bench tests 16-21, first attempt (link dead) - NOT RUN
 
 | # | Command | Result | Reason |
 |---|---|---|---|
@@ -665,11 +666,51 @@ not at the transmission code.  Not proven: the one good run was not repeatable.
 `fanSpeedA` / `fanSpeedB` in the telemetry could not be checked either: the
 gateway never received a T frame from the new Mega build.
 
+
+## 2026-12-08 23:48-23:54 UTC (12 V ON) - tests 16, 17, 18, 19, 21 PASS, 20 NOT RUN
+
+The Mega-TX line was reseated and the link came back.  Link check first, with
+the Mega reset at 00:47:44 local:
+
+```
+00:48:00.443 [UART] 10s: frames=58(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+00:48:10.446 [UART] 10s: frames=78(+20) ...
+00:48:20.453 [UART] 10s: frames=98(+20) ...
+```
+
+Method: the commands went over MQTT (the `SEND` keywords do not exist at
+`TEST_MODE 0`), and the applied values come from the stored telemetry rows,
+because opening `COM14` resets the Mega and the 12 V was ON.  `setFan` takes a
+percent; the gateway converts it to the wire value.  The owner stayed at the
+machine and described each fan after every step.  `fan` is always the higher of
+`fanA` and `fanB`.
+
+| # | Command | Result | Evidence (real output) | Owner (physical) |
+|---|---|---|---|---|
+| 16 | `setFan 100` | **PASS** | ack `accepted=true reason=0`; rows `fan=100 fanA=100 fanB=100`, `fault=0` | both fans spin at full speed |
+| 17 | `setFanA 30` | **PASS** | ack `accepted=true reason=0`; rows `fan=100 fanA=30 fanB=100` | fan A slower, fan B still full speed |
+| 18 | `setFanB 70` | **PASS** | ack `accepted=true reason=0`; rows `fan=70 fanA=30 fanB=70` | fan B slower, fan A unchanged |
+| 19 | `setFan 45` | **PASS** | ack `accepted=true reason=0`; rows `fan=45 fanA=45 fanB=45` | both fans equal and slower |
+| 20 | `start` / `stop`, floor per channel | **NOT RUN** | `start` is forbidden in this session (live heater, untuned PID); the floor needs a non-IDLE machine | - |
+| 21 | `setFanA 101`, `setFanB -1` | **PASS** (gateway level) | `{"type":"command_rejected","reason":"value_out_of_range"}` twice; rows stayed `fan=45 fanA=45 fanB=45` | - |
+
+Notes:
+
+- Test 16 also clears the 2026-12-03 finding that both fans were dead at every
+duty.  With the 12 V on, both fans now turn at 100 %.
+- Test 21 did not exercise the Mega's own `NACK_INVALID_VALUE` (reason 3): the
+gateway's pre-filter rejected 101 and -1 before they reached the wire.  The
+rejection is explicit and nothing changed, but the reason code is the gateway's
+`value_out_of_range`, not the Mega's 3.
+- Test 20 is unproven, so the per-channel floor is still only proven by the host
+unit tests and by the earlier 2026-12-03 logic run, not on hardware today.
+
 ### State at the end of the session
 
-- Mega left on the commit-`1615166` build: `state=0 temp=146 dC duty=0 dP
-  steps=0 fault=0 fan=100 fanA=100 fanB=100`.
-- ESP32 left on the normal build (not the diagnostic one).
-- Every serial port closed, 12 V still OFF, heater never commanded.
-- Next step: reseat the three Mega-TX-side connections and repeat this run
-  before judging tests 16-21.
+- Mega on the commit-`1615166` build, fans restored to 100 % on both channels:
+  rows `fan=100 fanA=100 fanB=100`, `fault=0`, 16.7 C, `accepted=true`.
+- ESP32 on the normal build.  Every serial port closed.
+- 12 V was ON for tests 16-21 and is still ON; the heater was never commanded.
+- The link is sensitive to that one line: if `badCrc` or `malformed` stays at 0
+  and `frames` stops growing again, check the Mega TX1 side before touching the
+  firmware.

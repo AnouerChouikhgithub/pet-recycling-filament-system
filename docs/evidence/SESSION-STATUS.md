@@ -5,6 +5,33 @@
 
 Date: 2026-12-01.  Owner: Anouer.  Branch: feat/firmware-v2.
 
+## 2026-12-08/09: controls-v2 flashed, fan A/B proven, telemetry link died once
+
+Branch `feat/controls-v2`, commit `1615166`.  Mega COM14 (9600), ESP32 COM13
+(115200), `TEST_MODE` 0 on the Mega, 12 V OFF for every Mega upload and OFF for
+the whole first attempt.
+
+- Flashed both boards.  ESP32 boot: `[BOOT] 3awedlou esp32-gateway`, Wi-Fi, MQTT,
+  NTP, `frames=102(+20) badCrc=0 malformed=0`.  Mega boot:
+  `Boot complete: heater OFF, motor stopped, state IDLE.`, then
+  `state=0 temp=146 dC duty=0 fault=0 fan=100 fanA=100 fanB=100` for 30+ lines.
+- `faultCode` proven end to end: broker payload `"status":"error","faultCode":1`,
+  `machine_telemetry.fault_code = 1`, and the web Machine page printed
+  `Fault: Sensor fault (code 1)`.
+- Then the Mega -> ESP32 UART stopped.  `frames` froze with `badCrc=0` and
+  `malformed=0`; a temporary raw-byte build read 1 byte in 26 s, while the Mega
+  diagnostic still built and wrote a 50-byte T frame.  An A/B against `62b1f05`
+  passed once and failed on the repeat, so the link was intermittent, not a code
+  change.  Reseating the Mega-TX line fixed it.
+- With the link back and the 12 V ON: tests 16, 17, 18, 19, 21 PASS on hardware,
+  20 NOT RUN (`start` is not sent).  Owner saw fan A move alone, then fan B move
+  alone, then both together.  Both fans turn at 100 %, which clears the
+  2026-12-03 "both fans dead" finding.
+- Evidence: `docs/evidence/bench-logs/bench_20261208_2350_fanAB_results.txt`,
+  `bench_20261209_*`.  Full write-up: `firmware/docs/bench-test-plan.md`.
+- Still unproven: the per-channel floor on a running machine (test 20), the
+  heater and the stepper on real power (S12), and the MQTT TLS path.
+
 ## 2026-12-03: tethered run with 12 V ON (partial: fan path dead, API blocked)
 
 Branch `chore/e2e-bench`.  Mega COM14 (9600), ESP32 COM13 (115200), TEST_MODE 1

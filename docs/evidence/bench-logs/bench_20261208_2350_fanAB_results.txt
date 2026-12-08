@@ -1,0 +1,85 @@
+# Fan A/B bench run - 2026-12-08 23:48-23:54 UTC (local 00:48-00:54, 2026-12-09)
+#
+# Mega COM14 (USB console 9600), ESP32 COM13 (115200), 12 V ON, TEST_MODE 0.
+# Build: commit 1615166 (feat/controls-v2).  Commands sent over MQTT as type
+# setFan / setFanA / setFanB; applied values read from machine_telemetry rows
+# because opening COM14 would reset the Mega with the 12 V on.
+# No start, no resume, no heater command in this run.
+
+## Link check before the run (Mega reset 00:47:44 local)
+
+00:47:44.138 Boot complete: heater OFF, motor stopped, state IDLE.
+00:47:44.770 mode=REMOTE SIM_SENSOR=0 CTRL_LOOP_MS=200 WDT_ENABLE=0 TEST_MODE state=0 temp=160 dC duty=0 dP steps=0 fault=0 fan=100 fanA=100 fanB=100
+00:48:00.443 [UART] 10s: frames=58(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+00:48:10.446 [UART] 10s: frames=78(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+00:48:20.453 [UART] 10s: frames=98(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+
+Telemetry sample at that point:
+{"temperature":16.7,"targetTemperature":245.0,"heaterState":false,"motorState":false,
+ "motorSpeed":0,"fanState":true,"fanSpeed":100,"extra":{"fanPercent":100},
+ "fanSpeedA":100,"fanSpeedB":100,"status":"idle","faultCode":0}
+
+## Test 16 - setFan 100
+
+command : {"v":1,"commandId":"bench-1796773839","type":"setFan","value":100.0,
+           "issuedAt":"2026-12-08T23:50:39Z","expiresAt":"2026-12-08T23:52:39Z"}
+ack     : 00:50:40 {"type":"command_ack","commandId":"bench-1796773839","accepted":true,"reason":0}
+rows    : 2026-12-08 23:50:52 | fan=100 fanA=100 fanB=100 | fault_code=0 | 16.7 C
+          2026-12-08 23:50:50 | fan=100 fanA=100 fanB=100 | fault_code=0 | 16.7 C
+owner   : both fans spin at full speed
+result  : PASS
+
+## Test 17 - setFanA 30
+
+command : type setFanA, value 30.0
+ack     : 00:52:30 {"type":"command_ack","commandId":"bench-1796773950","accepted":true,"reason":0}
+rows    : 2026-12-08 23:52:39 | fan=100 fanA=30 fanB=100 | fault_code=0
+          2026-12-08 23:52:38 | fan=100 fanA=30 fanB=100 | fault_code=0
+          2026-12-08 23:52:36 | fan=100 fanA=30 fanB=100 | fault_code=0
+owner   : fan A slower, fan B still full speed
+result  : PASS
+
+## Test 18 - setFanB 70
+
+command : type setFanB, value 70.0
+ack     : 00:53:01 {"type":"command_ack","commandId":"bench-1796773981","accepted":true,"reason":0}
+rows    : 2026-12-08 23:53:09 | fan=70 fanA=30 fanB=70 | fault_code=0
+          2026-12-08 23:53:07 | fan=70 fanA=30 fanB=70 | fault_code=0
+          2026-12-08 23:53:05 | fan=70 fanA=30 fanB=70 | fault_code=0
+owner   : fan B slower than before, fan A still slow
+result  : PASS
+
+## Test 19 - setFan 45 (both channels linked)
+
+command : type setFan, value 45.0
+ack     : 00:53:33 {"type":"command_ack","commandId":"bench-1796774012","accepted":true,"reason":0}
+rows    : 2026-12-08 23:53:39 | fan=45 fanA=45 fanB=45 | fault_code=0
+          2026-12-08 23:53:37 | fan=45 fanA=45 fanB=45 | fault_code=0
+          2026-12-08 23:53:35 | fan=45 fanA=45 fanB=45 | fault_code=0
+owner   : both fans at the same speed, slower than before
+result  : PASS
+
+## Test 20 - start / stop, per-channel floor
+
+NOT RUN.  start is forbidden in this session (live heater cartridge, untuned
+PID), and the floor only applies while the machine is not IDLE.
+
+## Test 21 - setFanA 101 and setFanB -1
+
+command : type setFanA, value 101.0
+event   : 00:54:03 {"type":"command_rejected","reason":"value_out_of_range"}
+command : type setFanB, value -1.0
+event   : 00:54:11 {"type":"command_rejected","reason":"value_out_of_range"}
+rows    : 2026-12-08 23:54:18 | fan=45 fanA=45 fanB=45 | unchanged
+          2026-12-08 23:54:14 | fan=45 fanA=45 fanB=45 | unchanged
+result  : PASS at the gateway.  The gateway pre-filter rejected both values, so
+          the Mega's own NACK_INVALID_VALUE (reason 3) was not exercised.
+
+## Restore
+
+command : type setFan, value 100.0
+ack     : 00:54:44 {"type":"command_ack","commandId":"bench-1796774083","accepted":true,"reason":0}
+rows    : 2026-12-08 23:54:51 | fan=100 fanA=100 fanB=100 | fault_code=0 | 16.7 C
+          2026-12-08 23:54:50 | fan=100 fanA=100 fanB=100 | fault_code=0 | 16.7 C
+
+No start, no resume, no setTargetTemperature, no heater output during the run.
