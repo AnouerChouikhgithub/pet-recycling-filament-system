@@ -187,11 +187,13 @@ static void testBuilders(void)
     section("frame builders (Mega -> ESP32)");
     char buf[MAX_FRAME_BYTES];
 
-    /* T now carries the applied fan percent as a final field; the CRC below is
-     * also the documented vector in docs/uart-protocol.md. */
-    const char *expect = "$3W,1,T,0,2450,245,20,3,500,0,0,1000,100*4139\r\n";
+    /* T now carries three applied percents as its last fields: fanPct (the
+     * max), fanAPct and fanBPct.  The CRC below is also the documented vector
+     * in docs/uart-protocol.md (computed by firmware/tests/crc16-check.ps1). */
+    const char *expect =
+        "$3W,1,T,0,2450,245,20,3,500,0,0,1000,100,100,60*1E92\r\n";
     int n = protocolBuildTelemetry(buf, sizeof(buf), 0, 2450, 245, 20, 3,
-                                   500.0f, 0, 0, 1000UL, 100);
+                                   500.0f, 0, 0, 1000UL, 100, 100, 60);
     CHECK(n > 0);
     CHECK(strcmp(buf, expect) == 0);
     CHECK(strcmp(buf + n - 2, "\r\n") == 0);
@@ -210,6 +212,19 @@ static void testBuilders(void)
     /* too small a buffer must fail, never truncate a frame */
     char tiny[16];
     CHECK_INT(protocolBuildHeartbeat(tiny, sizeof(tiny), 0), -1);
+
+    /* the WIDEST T frame the Mega can build (negative temp10, 10-digit
+     * uptime, 3-digit percents) must still fit MAX_FRAME_BYTES */
+    const char *wideT =
+        "$3W,1,T,255,-2731,260,100,6,2500,6,255,4294967295,100,100,100";
+    n = protocolBuildTelemetry(buf, sizeof(buf), 255, -2731, 260, 100, 6,
+                               2500.0f, 6, 255, 4294967295UL, 100, 100, 100);
+    CHECK(n > 0);
+    CHECK(n < MAX_FRAME_BYTES);
+    CHECK(strncmp(buf, wideT, strlen(wideT)) == 0);
+    CHECK_INT(n - (int)strlen(wideT), 7);          /* "*XXXX\r\n" */
+    printf("   note: widest T frame = %d bytes (limit %d)\n", n,
+           MAX_FRAME_BYTES);
 }
 
 /* ======================================================================= */
@@ -242,6 +257,29 @@ static void testParsing(void)
     CHECK(strcmp(cmdType, "setTargetTemperature") == 0);
     CHECK_INT(value10, 2450);
     CHECK_INT((long)expiresAt, 4294967295L);
+
+    /* Longest C frame: a 36-character UUID commandId plus the longest
+     * command name.  It must fit MAX_FRAME_BYTES, or the Mega would drop the
+     * real backend command.  CRC E54A from firmware/tests/crc16-check.ps1. */
+    char longC[MAX_FRAME_BYTES];
+    const char *leading =
+        "$3W,1,C,255,12345678-1234-1234-1234-123456789012,"
+        "setTargetTemperature,2450,4294967295";
+    int clen = snprintf(longC, sizeof(longC), "%s*E54A\r\n", leading);
+    CHECK(clen > 0);
+    CHECK(clen < MAX_FRAME_BYTES);
+    printf("   note: widest C frame = %d bytes (limit %d)\n", clen,
+           MAX_FRAME_BYTES);
+    Serial1.clear();
+    Serial1.push(longC);
+    type = 0;
+    CHECK_INT(protocolPoll(frame, MAX_FRAME_BYTES, &type), 1);
+    CHECK_INT(type, 'C');
+    CHECK_INT(protocolParseCommand(frame + 6, id, sizeof(id), cmdType,
+                                   sizeof(cmdType), &value10, &expiresAt), 0);
+    CHECK_INT((int)strlen(id), 36);
+    CHECK(strcmp(cmdType, "setTargetTemperature") == 0);
+    CHECK_INT(value10, 2450);
 
     /* heartbeat parses too */
     Serial1.clear();
@@ -410,6 +448,17 @@ static void testCommands(void)
               NACK_INVALID_VALUE);
     CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN, -1, 25.0f, true, &target, &steps),
               NACK_INVALID_VALUE);
+    /* setFanA / setFanB: same range, same NACK code as setFan */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN_A, 300, 25.0f, true, &target, &steps),
+              NACK_OK);              /* 30 % */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN_B, 1000, 25.0f, true, &target, &steps),
+              NACK_OK);              /* 100 % */
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN_A, 1001, 25.0f, true, &target, &steps),
+              NACK_INVALID_VALUE);
+    CHECK_INT(stateMachineApplyCommand(CMD_SET_FAN_B, -1, 25.0f, true, &target, &steps),
+              NACK_INVALID_VALUE);
+    CHECK_INT(stateMachineApplyCommand("setFanC", 500, 25.0f, true, &target, &steps),
+              NACK_UNKNOWN_COMMAND);
     CHECK_INT(stateMachineApplyCommand("setFilamentDiameter", 175, 25.0f, true,
                                        &target, &steps),
               NACK_UNKNOWN_COMMAND);
@@ -737,6 +786,58 @@ static void testFan(void)
     CHECK_NEAR(fanApply(true, 25.0f, true, false), 40.0f, 0.001f);
     CHECK_NEAR(fanApply(false, 25.0f, true, false), 100.0f, 0.001f);
     CHECK_NEAR(fanApply(true, 25.0f, true, false), 40.0f, 0.001f);   /* back to idle */
+
+    /* per-channel commands: each channel follows its OWN request */
+    fanInit();
+    CHECK_NEAR(fanRequestedPercentA(), 100.0f, 0.001f);   /* boot: both 100 */
+    CHECK_NEAR(fanRequestedPercentB(), 100.0f, 0.001f);
+    CHECK(fanSetRequestedA(30.0f));
+    CHECK_NEAR(fanRequestedPercentA(), 30.0f, 0.001f);
+    CHECK_NEAR(fanRequestedPercentB(), 100.0f, 0.001f);    /* untouched */
+    CHECK_NEAR(fanRequestedPercent(), 100.0f, 0.001f);     /* max(A, B) */
+    CHECK(fanSetRequestedB(70.0f));
+    CHECK_NEAR(fanApply(true, 25.0f, true, false), 70.0f, 0.001f);
+    CHECK_NEAR(fanAppliedPercentA(), 30.0f, 0.001f);
+    CHECK_NEAR(fanAppliedPercentB(), 70.0f, 0.001f);
+
+    /* the floor is applied to EACH channel, not to the pair */
+    CHECK_NEAR(fanApply(false, 25.0f, true, false), 100.0f, 0.001f);  /* running */
+    CHECK_NEAR(fanAppliedPercentA(), 100.0f, 0.001f);
+    CHECK_NEAR(fanAppliedPercentB(), 100.0f, 0.001f);
+    CHECK_NEAR(fanApply(true, 25.0f, true, false), 70.0f, 0.001f);
+    CHECK_NEAR(fanAppliedPercentA(), 30.0f, 0.001f);       /* its own value */
+    CHECK_NEAR(fanAppliedPercentB(), 70.0f, 0.001f);
+
+    /* a per-channel request below the floor is raised on that channel only */
+    CHECK(fanSetRequestedA(5.0f));
+    CHECK_NEAR(fanApply(true, 25.0f, true, false), 70.0f, 0.001f);
+    CHECK_NEAR(fanAppliedPercentA(), FAN_MIN_RUN_PCT, 0.001f);
+    CHECK_NEAR(fanAppliedPercentB(), 70.0f, 0.001f);
+
+    /* a hot, faulty or non-idle machine raises BOTH channels */
+    CHECK(fanSetRequestedB(80.0f));
+    CHECK_NEAR(fanApply(true, FAN_FORCE_ABOVE_C, true, false), 100.0f, 0.001f);
+    CHECK_NEAR(fanAppliedPercentA(), 100.0f, 0.001f);
+    CHECK_NEAR(fanAppliedPercentB(), 100.0f, 0.001f);
+    CHECK_NEAR(fanApply(true, 25.0f, true, true), 100.0f, 0.001f);   /* fault */
+    CHECK_NEAR(fanAppliedPercentA(), 100.0f, 0.001f);
+    CHECK_NEAR(fanApply(true, 25.0f, false, false), 100.0f, 0.001f); /* sensor */
+    CHECK_NEAR(fanAppliedPercentB(), 100.0f, 0.001f);
+    CHECK_NEAR(fanApply(true, 25.0f, true, false), 80.0f, 0.001f);   /* recover */
+    CHECK_NEAR(fanAppliedPercentA(), FAN_MIN_RUN_PCT, 0.001f);
+    CHECK_NEAR(fanAppliedPercentB(), 80.0f, 0.001f);
+
+    /* setFan links both channels again */
+    CHECK(fanSetRequested(45.0f));
+    CHECK_NEAR(fanRequestedPercentA(), 45.0f, 0.001f);
+    CHECK_NEAR(fanRequestedPercentB(), 45.0f, 0.001f);
+    CHECK_NEAR(fanApply(true, 25.0f, true, false), 45.0f, 0.001f);
+
+    /* a rejected value never changes either channel */
+    CHECK(!fanSetRequestedA(101.0f));
+    CHECK(!fanSetRequestedB(-0.5f));
+    CHECK_NEAR(fanRequestedPercentA(), 45.0f, 0.001f);
+    CHECK_NEAR(fanRequestedPercentB(), 45.0f, 0.001f);
 }
 
 /* ======================================================================= */

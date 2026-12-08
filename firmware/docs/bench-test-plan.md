@@ -105,6 +105,30 @@ run, so its `fan=100` is the SENSOR-fault floor, not the link-loss floor, and
 its "pause on link loss" policy could not be observed from FAULT.  Re-run
 this test with a healthy probe before trusting the link-loss pause.
 
+## Fan A/B tests (feat/controls-v2) - NOT RUN, no result yet
+
+Six new steps for the fan wiring semantics.  They need the two L298N channels
+on separate fan plugs, so the operator can see which channel moves.  Run them
+with the machine in TEST_MODE 0 only after the staged list above passes, or in
+TEST_MODE 1 for the ack/logic part alone (12 V off, nothing turns).  The Mega
+console line now ends with `fanA=<pct> fanB=<pct>` after the old `fan=`.
+
+| # | Command (ESP32 console) | PASS looks like |
+|---|---|---|
+| 16 | `SEND fan 100` | `[ACK] ... accepted=1 reason=0`; Mega `fan=100 fanA=100 fanB=100` |
+| 17 | `SEND fana 30` | `fan=100 fanA=30 fanB=100` (B untouched, max still 100) |
+| 18 | `SEND fanb 70` | `fan=70 fanA=30 fanB=70` (max = B) |
+| 19 | `SEND fan 45` | `fan=45 fanA=45 fanB=45` (both channels linked again) |
+| 20 | `SEND start`, then `SEND stop` | every non-IDLE line has `fan=100 fanA=100 fanB=100`; after `stop` the values return to the requests.  The floor is per channel, so a low A request must NOT hold B down |
+| 21 | `SEND fana 101`, `SEND fanb -1` | `[ACK] ... accepted=0 reason=3` both times, values unchanged |
+
+Telemetry side: with MQTT up, every message must carry `faultCode` (0-6) and,
+when the Mega reports them, `fanSpeedA` / `fanSpeedB` with
+`fanSpeed` = max.  A missing channel must be absent from the JSON, not 0.
+On the ESP32 console, `STATS` prints the parsed values as
+`fan=<pct> fanA=<pct> fanB=<pct>`, where `-1` means "not reported" (an older
+Mega); the same three numbers also appear on every Mega debug line.
+
 ## Tomorrow's bench checklist (order is mandatory)
 
 Two boards, one multimeter, one bench supply with the heater **off and

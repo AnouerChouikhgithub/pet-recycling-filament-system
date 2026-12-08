@@ -38,6 +38,13 @@ Wi-Fi/MQTT stay off (a `#warning` says so at compile time).
 
 ## Build / upload / monitor (Windows, from the repo root)
 
+### Upload order on the bench (mandatory)
+
+1. ESP32 first, then the Mega.  A new gateway with an older Mega still works:
+   it reports no fan speed instead of inventing 0 %.
+2. **Switch the 12 V supply OFF before the Mega upload.**  The Mega resets when
+   the port opens, and it must never reset with the heater cartridge live.
+
 Substitute `<MEGA_COM_PORT>` / `<ESP32_COM_PORT>` (check Device Manager;
 `arduino-cli board list` also lists them - do NOT guess).
 
@@ -127,7 +134,9 @@ The real module sources (`protocol.cpp`, `thermistor.cpp`, `safety.cpp`,
 PC against the tiny shim in `firmware/tests/host/Arduino.h`.  They cover CRC,
 frame builders/parsing, malformed and oversize frames, command validation,
 percent<->steps/s conversion, thermistor conversion (open/short/rail and the
-divider round-trip) and the state machine with fault latching.
+divider round-trip), the state machine with fault latching, the fan safety
+floor applied to EACH fan channel (`setFan` / `setFanA` / `setFanB`), and the
+size of the widest T and C frames against `MAX_FRAME_BYTES`.
 
 ```bat
 firmware\tests\host\run-host-tests.sh
@@ -165,6 +174,17 @@ py -3 firmware\tests\esp32_reset.py COM13
 ```
 
 which pulses EN with IO0 high and prints the boot log.
+
+## Measured results (2026-12-08, feat/controls-v2: COMPILE + HOST TESTS ONLY)
+
+- Mega (`arduino:avr:mega`, `--warnings more`): 0 warnings, 19924 bytes (7 %)
+  flash, 1188 bytes (14 %) RAM.
+- ESP32 (`esp32:esp32:esp32`, `--warnings more`): 1 warning, from the
+  AsyncMqttClient library (`close(bool)` is deprecated), none from the sketch;
+  1023499 bytes (78 %) flash, 52140 bytes (15 %) RAM.
+- Host tests: 229 checks, 0 failures (`RESULT: PASS`); widest T frame 68 bytes,
+  widest C frame 92 bytes (limit 96).
+- Nothing was uploaded and nothing was run on hardware in this session.
 
 ## Measured results (2026-12-01, real hardware)
 

@@ -99,7 +99,19 @@ uint8_t stateMachineApplyCommand(const char *type, int32_t value10,
     /* Fan: value10 is percent * 10.  This only VALIDATES; fan.cpp owns the
      * output and applies the hotend-fan safety floor (accepted does not
      * mean the requested speed is applied: see fanPolicyPercent). */
-    if (strcmp(type, CMD_SET_FAN) == 0) {
+    if (strcmp(type, CMD_SET_FAN) == 0 ||
+        strcmp(type, CMD_SET_FAN_A) == 0 ||
+        strcmp(type, CMD_SET_FAN_B) == 0) {
+        /* One range for all three fan commands: 0..100 % (value10 = pct*10).
+         * fan.cpp still owns the output and the hotend-fan floor. */
+        if (value10 < 0 || value10 > 1000) return NACK_INVALID_VALUE;
+        return NACK_OK;
+    }
+
+    /* Per-channel fan commands: identical range, identical NACK code.  The
+     * fan.cpp floor is applied to each channel, so a value inside 0..100 can
+     * still be raised by the floor at apply time. */
+    if (strcmp(type, CMD_SET_FAN_A) == 0 || strcmp(type, CMD_SET_FAN_B) == 0) {
         if (value10 < 0 || value10 > 1000) return NACK_INVALID_VALUE;
         return NACK_OK;
     }
