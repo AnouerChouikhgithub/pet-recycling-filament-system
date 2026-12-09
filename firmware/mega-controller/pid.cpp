@@ -74,6 +74,14 @@
 // --- setpoint ramp (deg C per loop) --------------------------------------
 #define PID_SETPOINT_RAMP  1.0f
 
+// --- setpoint lead over the measurement (deg C) ---------------------------
+// v2.2: the setpoint may never sit more than this above the reading while
+// heating.  Kp saturates at a 51 C error, so a bigger error only buys
+// overshoot: the heater then runs at full power far past the target and the
+// runaway guard (target + 5 C for 10 s) latches.  Measured on the bench:
+// +28.8 C and +8.2 C overshoot at a 60 C target before this clamp.
+#define PID_LEAD_MAX_C  10.0f
+
 // --- deadband (degs C) ---------------------------------------------------
 #define PID_DEADBAND   0.35f
 
@@ -114,8 +122,15 @@ static inline float clampf(float v, float lo, float hi)
  * the control-loop period.  This is the ONE place where it advances. */
 static inline void pidComputeIntegral(Pid *p, float dt)
 {
-    if (p->dutyTarget >= PID_DUTY_MAX) return;       // saturated top: skip
-    if (p->dutyTarget <= PID_DUTY_MIN && p->error > 0.0f) return; // bottom, positive err: skip
+    /* v2.3: conditional integration must skip only when the actuator is
+     * saturated in the direction the error would push it further.  The old
+     * second test was inverted (`error > 0` at the bottom), so a long
+     * cooldown wound the integral down to its clamp: measured on the bench,
+     * a 120 -> 60 C lowering left the reading at 43 C with the heater still
+     * OFF, because the stored integral had to unwind before any duty came
+     * back. */
+    if (p->dutyTarget >= PID_DUTY_MAX && p->error > 0.0f) return;  // top, wants more: skip
+    if (p->dutyTarget <= PID_DUTY_MIN && p->error < 0.0f) return;  // bottom, wants less: skip
     p->integral += PID_KI * p->error * dt;
     p->integral = clampf(p->integral, -PID_INT_CLAMP, PID_INT_CLAMP);
 }
@@ -164,6 +179,11 @@ float pidCompute(Pid *p, float temperature, uint32_t nowMs)
     p->lastTimeMs = nowMs;
 
     pidRampSetpoint(p, p->target);
+
+    /* v2.2: never demand more than PID_LEAD_MAX_C above the measurement. */
+    if (p->setpoint > temperature + PID_LEAD_MAX_C) {
+        p->setpoint = temperature + PID_LEAD_MAX_C;
+    }
 
     if (dt <= 0.0f) dt = 0.001f; // guard against zero/negative dt
 
