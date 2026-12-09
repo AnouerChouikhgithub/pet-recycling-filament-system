@@ -1,0 +1,26 @@
+# logs: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\bench_20261203_040938_mega.log | C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\bench_20261203_040938_esp32.log
+# settling 5 s ...
+# ready: write commands to C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\bench_cmd.txt
+# >>> fan 100
+# fan 100: ack id=t1 accepted=1 reason=0 | [ACK] t1 accepted=1 reason=0
+# fan 100: mega state=0 temp=174 dC duty=0 dP steps=0 fault=0 fan=100
+# >>> fan 50
+# fan 50: ack id=t2 accepted=1 reason=0 | [ACK] t2 accepted=1 reason=0
+# fan 50: mega state=0 temp=174 dC duty=0 dP steps=0 fault=0 fan=50
+# >>> fan 30
+# fan 30: ack id=t3 accepted=1 reason=0 | [ACK] t3 accepted=1 reason=0
+# fan 30: mega state=0 temp=174 dC duty=0 dP steps=0 fault=0 fan=30
+# >>> fan 20
+# fan 20: ack id=t4 accepted=1 reason=0 | [ACK] t4 accepted=1 reason=0
+# fan 20: mega state=0 temp=174 dC duty=0 dP steps=0 fault=0 fan=20
+# >>> fan 5
+# fan 5: ack id=t5 accepted=1 reason=0 | [ACK] t5 accepted=1 reason=0
+# fan 5: mega state=0 temp=174 dC duty=0 dP steps=0 fault=0 fan=20
+# >>> fan 0
+# fan 0: ack id=t6 accepted=1 reason=0 | [ACK] t6 accepted=1 reason=0
+# fan 0: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=20
+# >>> fan 100
+# fan 100: ack id=t7 accepted=1 reason=0 | [ACK] t7 accepted=1 reason=0
+# fan 100: mega state=0 temp=167 dC duty=0 dP steps=0 fault=0 fan=0
+# >>> q
+# closed

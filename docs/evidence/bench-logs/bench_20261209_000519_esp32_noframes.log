@@ -1,0 +1,2 @@
+# capture COM13 @ 115200, 2026-12-09T00:05:19, 14 s
+00:05:24.175 [UART] 10s: frames=815(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)

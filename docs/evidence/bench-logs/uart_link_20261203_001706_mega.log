@@ -1,0 +1,22 @@
+00:17:07.315 Boot complete: heater OFF, motor stopped, state IDLE.
+00:17:07.967 mode=REMOTE SIM_SENSOR=0 CTRL_LOOP_MS=200 WDT_ENABLE=0 TEST_MODEstate=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:08.513 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:09.167 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:09.715 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:10.365 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:10.910 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:11.563 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:12.124 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:12.781 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:13.050 >>> COUNTERS
+00:17:13.217 COUNTERS frames=6 badCrc=0 framing=0 oversize=0 hbRx=6
+00:17:13.327 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:13.978 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:14.529 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:15.183 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:15.730 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:16.382 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:16.927 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:17.581 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:18.125 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100
+00:17:18.781 state=6 temp=-2731 dC duty=0 dP steps=0 fault=1 fan=100

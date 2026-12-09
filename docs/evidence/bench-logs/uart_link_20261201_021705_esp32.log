@@ -1,0 +1,68 @@
+02:17:06.071 E (368) esp_core_dump_flash: Core dump data check failed:
+02:17:06.071 Calculated checksum='db48d435eba09084f13b9ec253593558170509b���d9f01adaf4926ed1d14d1d'
+02:17:06.072 Image checksum='5f667265653a20702d3e726566203e2030290000000000000000000072161d68'
+02:17:06.072 �
+02:17:06.072 [BOOT] 3awedlou esp32-gateway
+02:17:06.072 [BOOT] UNTESTED on hardware - bench build
+02:17:06.072 [BOOT] chip=ESP32-D0WD-V3 rev=301 flash=4194304 psram=0 bytes
+02:17:06.072 [WIFI] connecting to 'MAXBOX5G_251C'
+02:17:06.072 [BOOT] setup complete
+02:17:06.072 [UART] 10s: frames=0(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:17:10.072 [WIFI] reconnecting...
+02:17:10.525 >>> STATS
+02:17:10.648 STATS frames=8 badCrc=0 malformed=0
+02:17:10.648 STATS temp10=922 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=308
+02:17:14.076 [WIFI] reconnecting...
+02:17:16.071 [UART] 10s: frames=18(+18) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:17:18.069 [WIFI] reconnecting...
+02:17:19.401 [WIFI] connected
+02:17:19.401 [MQTT] connecting...
+02:17:19.401 [MQTT] disconnected, reason 0
+02:17:22.412 [MQTT] connecting...
+02:17:22.412 [MQTT] disconnected, reason 0
+02:17:22.800 [NTP] time synced (UTC)
+02:17:26.074 [UART] 10s: frames=38(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:17:28.413 [MQTT] connecting...
+02:17:28.413 [MQTT] disconnected, reason 0
+02:17:36.068 [UART] 10s: frames=58(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:17:40.411 [MQTT] connecting...
+02:17:40.411 [MQTT] disconnected, reason 0
+02:17:46.073 [UART] 10s: frames=78(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:17:56.072 [UART] 10s: frames=98(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:18:04.410 [MQTT] connecting...
+02:18:04.410 [MQTT] disconnected, reason 0
+02:18:06.073 [UART] 10s: frames=118(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:18:16.075 [UART] 10s: frames=138(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:18:26.079 [UART] 10s: frames=158(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:18:34.409 [MQTT] connecting...
+02:18:34.409 [MQTT] disconnected, reason 0
+02:18:36.073 [UART] 10s: frames=178(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:18:46.073 [UART] 10s: frames=198(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:18:56.076 [UART] 10s: frames=218(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:19:04.420 [MQTT] connecting...
+02:19:04.420 [MQTT] disconnected, reason 0
+02:19:06.081 [UART] 10s: frames=238(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:19:16.079 [UART] 10s: frames=258(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:19:26.070 [UART] 10s: frames=278(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:19:34.419 [MQTT] connecting...
+02:19:34.419 [MQTT] disconnected, reason 0
+02:19:36.069 [UART] 10s: frames=298(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:19:46.077 [UART] 10s: frames=310(+12) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:19:47.171 [UART] LINK FAULT: no frames from Mega
+02:19:48.163 [UART] link restored
+02:19:54.177 [UART] LINK FAULT: no frames from Mega
+02:19:56.073 [UART] 10s: frames=312(+2) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:19:57.165 [UART] link restored
+02:20:04.422 [MQTT] connecting...
+02:20:04.422 [MQTT] disconnected, reason 0
+02:20:06.079 [UART] 10s: frames=330(+18) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:20:16.071 [UART] 10s: frames=350(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:20:26.077 [UART] 10s: frames=370(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:20:34.417 [MQTT] connecting...
+02:20:34.417 [MQTT] disconnected, reason 0
+02:20:36.071 [UART] 10s: frames=390(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:20:46.081 [UART] 10s: frames=410(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:20:56.078 [UART] 10s: frames=430(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:21:04.411 [MQTT] connecting...
+02:21:04.411 [MQTT] disconnected, reason 0
+02:21:06.082 [UART] 10s: frames=450(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)

@@ -1,0 +1,22 @@
+==============================================================================
+TEST RESULT TABLE  (20261202_233619)
+==============================================================================
+1  CRC vectors                  PASS     ESP32: CRC_TEST FFFF A12B 29B1 (expect FFFF A12B 29B1) | Mega: CRC_TEST FFFF A12B 29B1
+2  Mega -> ESP32                PASS     frames 72 -> 86, badCrc +0; STATS temp10=160 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=657
+3  ESP32 -> Mega                PASS     hbRx +10, frames +10, badCrc +0 | COUNTERS frames=55 badCrc=0 framing=0 oversize=0 hbRx=55
+4  temperature consistency      FAIL     10/10 samples, worst |delta| 7 dC; e.g. Mega 160 / ESP32 160 | 0
+5  temperature noise 300 s      PASS     n=300 mean=160.9 dC (16.09 C) min=160 max=167 (span 7 dC) std=0.23 dC maxjump=7 dC (no jump > 3 C)
+6  valid setpoint 245 C         PASS     id=t1 accepted=1 reason=0 | [ACK] t1 accepted=1 reason=0
+7  out of range 300 C           PASS     id=t2 accepted=0 reason=3 | [ACK] t2 accepted=0 reason=3
+8  fan applied values           PASS     fan 0: ack=1/0 applied=0 (want 0); fan 5: ack=1/0 applied=20 (want 20); fan 20: ack=1/0 applied=20 (want 20); fan 50: ack=1/0 applied=50 (want 50); fan 100: ack=1/0 applied=100 (want 100)
+9  fan invalid values           PASS     fan 101: ack=0/3; fan -1: ack=0/3
+10 fan safety floor on start    PASS     fan 30 ack=1/0; applied fan=30; start ack=1/0; state=1 fan=100; stop ack=1/0; after stop state/fan: 0/30 0/30 0/30 0/30 0/30 0/30 0/30
+11 speed command                FAIL     speed 50: ack=1/0; max |steps| 0 over 3 lines (TEST_MODE: must be 0); speed 0: ack=0/3; speed 101: ack=1/0
+12 start/pause/resume/stop      PASS     start ack=1/0; pause ack=0/2; resume ack=0/2; stop ack=1/0; duty10 max=0 steps max=0 states=[0, 1] over 8 lines
+13 stability 600 s              PASS     esp frames +1204, badCrc +0, malformed +0, linkFaults +0, reboots esp=0 mega=0, mega badCrc +0, hbRx +602, last age 487 ms
+14 link loss (unplug GPIO16)    NOT RUN  NOT RUN: needs the operator; run --link-loss
+15 sensor-open fan floor        NOT RUN  NOT RUN: needs the operator; run --sensor-open
+
+PASS: 11  FAIL: 2  NOT RUN: 2
+mega log:  C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261202_233619_mega.log
+esp32 log: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261202_233619_esp32.log

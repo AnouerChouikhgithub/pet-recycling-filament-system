@@ -1,0 +1,162 @@
+02:04:12.591 E (368) esp_core_dump_flash: Core dump data check failed:
+02:04:12.591 Calculated checksum='db48d435eba09084f13b9ec253593558170509b���d9f01adaf4926ed1d14d1d'
+02:04:12.591 Image checksum='5f667265653a20702d3e726566203e2030290000000000000000000072161d68'
+02:04:12.591 �
+02:04:12.591 [BOOT] 3awedlou esp32-gateway
+02:04:12.591 [BOOT] UNTESTED on hardware - bench build
+02:04:12.591 [BOOT] chip=ESP32-D0WD-V3 rev=301 flash=4194304 psram=0 bytes
+02:04:12.591 [WIFI] connecting to 'MAXBOX5G_251C'
+02:04:12.591 [BOOT] setup complete
+02:04:12.591 [UART] 10s: frames=0(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:04:16.578 [WIFI] reconnecting...
+02:04:16.578 E (8576) wifi:sta is connecting, cannot set config
+02:04:17.032 >>> STATS
+02:04:17.155 STATS frames=8 badCrc=0 malformed=0
+02:04:17.155 STATS temp10=860 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=296
+02:04:18.687 >>> CRC_TEST
+02:04:18.802 CRC_TEST FFFF A12B 29B1 (expect FFFF A12B 29B1)
+02:04:20.028 [WIFI] connected
+02:04:20.028 [MQTT] connecting...
+02:04:20.028 [MQTT] disconnected, reason 0
+02:04:22.580 [UART] 10s: frames=18(+18) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:04:23.033 [MQTT] connecting...
+02:04:23.034 [MQTT] disconnected, reason 0
+02:04:29.028 [MQTT] connecting...
+02:04:29.028 [MQTT] disconnected, reason 0
+02:04:30.287 [NTP] time synced (UTC)
+02:04:32.589 [UART] 10s: frames=38(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:04:41.026 [MQTT] connecting...
+02:04:41.026 [MQTT] disconnected, reason 0
+02:04:42.583 [UART] 10s: frames=58(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:04:48.839 >>> STATS
+02:04:48.963 STATS frames=72 badCrc=0 malformed=0
+02:04:48.964 STATS temp10=853 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=136
+02:04:52.591 [UART] 10s: frames=78(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:04:56.340 >>> STATS
+02:04:56.458 STATS frames=86 badCrc=0 malformed=0
+02:04:56.458 STATS temp10=993 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=644
+02:05:02.590 [UART] 10s: frames=98(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:05:05.030 [MQTT] connecting...
+02:05:05.030 [MQTT] disconnected, reason 0
+02:05:08.145 >>> SEND temp 245
+02:05:08.269 TEST: sent setTargetTemperature value=245.0 id=t1
+02:05:08.269 [ACK] t1 accepted=1 reason=0
+02:05:08.297 >>> SEND temp 300
+02:05:08.424 TEST: sent setTargetTemperature value=300.0 id=t2
+02:05:08.424 [ACK] t2 accepted=0 reason=3
+02:05:08.449 >>> SEND fan 50
+02:05:08.563 TEST: sent setFan value=50.0 id=t3
+02:05:08.564 [ACK] t3 accepted=0 reason=1
+02:05:08.601 >>> SEND start
+02:05:08.717 TEST: sent start id=t4
+02:05:08.718 [ACK] t4 accepted=1 reason=0
+02:05:09.753 >>> SEND stop
+02:05:09.867 TEST: sent stop id=t5
+02:05:09.867 [ACK] t5 accepted=1 reason=0
+02:05:09.905 >>> STATS
+02:05:10.021 STATS frames=119 badCrc=0 malformed=0
+02:05:10.021 STATS temp10=862 setpoint=245 duty=0 state=1 steps=0 fault=0 ageMs=222
+02:05:12.590 [UART] 10s: frames=123(+25) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:05:22.585 [UART] 10s: frames=143(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:05:32.583 [UART] 10s: frames=163(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:05:35.041 [MQTT] connecting...
+02:05:35.041 [MQTT] disconnected, reason 0
+02:05:42.579 [UART] 10s: frames=183(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:05:52.589 [UART] 10s: frames=203(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:06:02.577 [UART] 10s: frames=223(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:06:05.044 [MQTT] connecting...
+02:06:05.044 [MQTT] disconnected, reason 0
+02:06:12.580 [UART] 10s: frames=243(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:06:22.591 [UART] 10s: frames=263(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:06:32.583 [UART] 10s: frames=283(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:06:35.039 [MQTT] connecting...
+02:06:35.039 [MQTT] disconnected, reason 0
+02:06:42.586 [UART] 10s: frames=303(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:06:52.579 [UART] 10s: frames=323(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:07:02.586 [UART] 10s: frames=343(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:07:05.041 [MQTT] connecting...
+02:07:05.041 [MQTT] disconnected, reason 0
+02:07:12.589 [UART] 10s: frames=363(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:07:22.589 [UART] 10s: frames=383(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:07:32.589 [UART] 10s: frames=403(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:07:35.043 [MQTT] connecting...
+02:07:35.043 [MQTT] disconnected, reason 0
+02:07:42.593 [UART] 10s: frames=423(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:07:52.581 [UART] 10s: frames=443(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:08:02.582 [UART] 10s: frames=463(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:08:05.049 [MQTT] connecting...
+02:08:05.050 [MQTT] disconnected, reason 0
+02:08:12.588 [UART] 10s: frames=483(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:08:22.587 [UART] 10s: frames=503(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:08:32.582 [UART] 10s: frames=523(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:08:35.040 [MQTT] connecting...
+02:08:35.040 [MQTT] disconnected, reason 0
+02:08:42.584 [UART] 10s: frames=545(+22) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:08:52.591 [UART] 10s: frames=565(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:09:02.591 [UART] 10s: frames=585(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:09:05.040 [MQTT] connecting...
+02:09:05.040 [MQTT] disconnected, reason 0
+02:09:12.589 [UART] 10s: frames=605(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:09:22.593 [UART] 10s: frames=625(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:09:32.588 [UART] 10s: frames=645(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:09:35.050 [MQTT] connecting...
+02:09:35.050 [MQTT] disconnected, reason 0
+02:09:42.584 [UART] 10s: frames=665(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:09:52.593 [UART] 10s: frames=685(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:10:02.584 [UART] 10s: frames=705(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:10:05.050 [MQTT] connecting...
+02:10:05.050 [MQTT] disconnected, reason 0
+02:10:12.586 [UART] 10s: frames=725(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:10:22.591 [UART] 10s: frames=745(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:10:32.595 [UART] 10s: frames=765(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:10:35.054 [MQTT] connecting...
+02:10:35.054 [MQTT] disconnected, reason 0
+02:10:42.590 [UART] 10s: frames=785(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:10:52.585 [UART] 10s: frames=805(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:11:02.582 [UART] 10s: frames=825(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:11:05.058 [MQTT] connecting...
+02:11:05.058 [MQTT] disconnected, reason 0
+02:11:12.587 [UART] 10s: frames=845(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:11:22.585 [UART] 10s: frames=865(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:11:32.583 [UART] 10s: frames=885(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:11:35.052 [MQTT] connecting...
+02:11:35.052 [MQTT] disconnected, reason 0
+02:11:42.590 [UART] 10s: frames=905(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:11:52.593 [UART] 10s: frames=925(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:12:02.583 [UART] 10s: frames=945(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:12:05.060 [MQTT] connecting...
+02:12:05.061 [MQTT] disconnected, reason 0
+02:12:12.585 [UART] 10s: frames=965(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:12:22.584 [UART] 10s: frames=985(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:12:32.588 [UART] 10s: frames=1005(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:12:35.046 [MQTT] connecting...
+02:12:35.046 [MQTT] disconnected, reason 0
+02:12:42.584 [UART] 10s: frames=1025(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:12:52.582 [UART] 10s: frames=1045(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:13:02.590 [UART] 10s: frames=1065(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:13:05.062 [MQTT] connecting...
+02:13:05.062 [MQTT] disconnected, reason 0
+02:13:12.591 [UART] 10s: frames=1085(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:13:22.591 [UART] 10s: frames=1105(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:13:32.582 [UART] 10s: frames=1125(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:13:35.051 [MQTT] connecting...
+02:13:35.051 [MQTT] disconnected, reason 0
+02:13:42.587 [UART] 10s: frames=1145(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:13:52.595 [UART] 10s: frames=1165(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:14:02.583 [UART] 10s: frames=1185(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:14:05.053 [MQTT] connecting...
+02:14:05.054 [MQTT] disconnected, reason 0
+02:14:12.596 [UART] 10s: frames=1205(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:14:22.590 [UART] 10s: frames=1225(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:14:32.590 [UART] 10s: frames=1245(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:14:35.066 [MQTT] connecting...
+02:14:35.066 [MQTT] disconnected, reason 0
+02:14:42.597 [UART] 10s: frames=1265(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:14:52.596 [UART] 10s: frames=1285(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:15:02.589 [UART] 10s: frames=1305(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:15:05.064 [MQTT] connecting...
+02:15:05.064 [MQTT] disconnected, reason 0
+02:15:11.515 >>> STATS
+02:15:11.641 STATS frames=1323 badCrc=0 malformed=0
+02:15:11.642 STATS temp10=1008 setpoint=245 duty=0 state=5 steps=0 fault=0 ageMs=454
+02:15:12.594 [UART] 10s: frames=1325(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)

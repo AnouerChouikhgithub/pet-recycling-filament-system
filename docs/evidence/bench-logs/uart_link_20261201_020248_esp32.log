@@ -1,0 +1,63 @@
+02:02:49.005 E (368) esp_core_dump_flash: Core dump data check failed:
+02:02:49.006 Calculated checksum='db48d435eba09084f13b9ec253593558170509b���d9f01adaf4926ed1d14d1d'
+02:02:49.006 Image checksum='5f667265653a20702d3e726566203e2030290000000000000000000072161d68'
+02:02:49.006 �
+02:02:49.006 [BOOT] 3awedlou esp32-gateway
+02:02:49.006 [BOOT] UNTESTED on hardware - bench build
+02:02:49.006 [BOOT] chip=ESP32-D0WD-V3 rev=301 flash=4194304 psram=0 bytes
+02:02:49.006 [WIFI] connecting to 'MAXBOX5G_251C'
+02:02:49.006 [BOOT] setup complete
+02:02:49.006 [UART] 10s: frames=0(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:02:53.001 [WIFI] reconnecting...
+02:02:53.001 E (8576) wifi:sta is connecting, cannot set config
+02:02:53.459 >>> STATS
+02:02:53.580 STATS frames=8 badCrc=0 malformed=0
+02:02:53.581 STATS temp10=1016 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=306
+02:02:55.112 >>> CRC_TEST
+02:02:55.226 CRC_TEST FFFF A12B 29B1 (expect FFFF A12B 29B1)
+02:02:56.369 [WIFI] connected
+02:02:56.369 [MQTT] connecting...
+02:02:56.369 [MQTT] disconnected, reason 0
+02:02:58.999 [UART] 10s: frames=18(+18) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:02:59.368 [MQTT] connecting...
+02:02:59.368 [MQTT] disconnected, reason 0
+02:03:05.366 [MQTT] connecting...
+02:03:05.366 [MQTT] disconnected, reason 0
+02:03:08.882 [NTP] time synced (UTC)
+02:03:09.005 [UART] 10s: frames=38(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:03:17.375 [MQTT] connecting...
+02:03:17.375 [MQTT] disconnected, reason 0
+02:03:19.004 [UART] 10s: frames=58(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:03:25.265 >>> STATS
+02:03:25.382 STATS frames=72 badCrc=0 malformed=0
+02:03:25.382 STATS temp10=874 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=144
+02:03:29.006 [UART] 10s: frames=78(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:03:32.766 >>> STATS
+02:03:32.889 STATS frames=86 badCrc=0 malformed=0
+02:03:32.889 STATS temp10=981 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=652
+02:03:39.006 [UART] 10s: frames=98(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:03:41.367 [MQTT] connecting...
+02:03:41.367 [MQTT] disconnected, reason 0
+02:03:44.573 >>> SEND temp 245
+02:03:44.692 TEST: sent setTargetTemperature value=245.0 id=t1
+02:03:44.692 [ACK] t1 accepted=1 reason=0
+02:03:44.724 >>> SEND temp 300
+02:03:44.844 TEST: sent setTargetTemperature value=300.0 id=t2
+02:03:44.844 [ACK] t2 accepted=0 reason=3
+02:03:44.876 >>> SEND fan 50
+02:03:45.002 TEST: sent setFan value=50.0 id=t3
+02:03:45.002 [ACK] t3 accepted=0 reason=1
+02:03:45.028 >>> SEND start
+02:03:45.142 TEST: sent start id=t4
+02:03:45.142 [ACK] t4 accepted=1 reason=0
+02:03:46.180 >>> SEND stop
+02:03:46.297 TEST: sent stop id=t5
+02:03:46.297 [ACK] t5 accepted=1 reason=0
+02:03:46.332 >>> STATS
+02:03:46.454 STATS frames=119 badCrc=0 malformed=0
+02:03:46.454 STATS temp10=899 setpoint=245 duty=0 state=1 steps=0 fault=0 ageMs=231
+02:03:49.006 [UART] 10s: frames=123(+25) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:03:58.997 [UART] 10s: frames=143(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+02:04:02.985 >>> STATS
+02:04:03.111 STATS frames=151 badCrc=0 malformed=0
+02:04:03.111 STATS temp10=929 setpoint=245 duty=0 state=5 steps=0 fault=0 ageMs=902

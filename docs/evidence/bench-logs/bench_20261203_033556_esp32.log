@@ -1,0 +1,22 @@
+03:35:57.342 E (369) esp_core_dump_flash: Core dump data check failed:
+03:35:57.343 Calculated checksum='db48d435eba09084f13b9ec253593558170509b����"�f01adaf4926ed1d14d1d'
+03:35:57.343 Image checksum='5f667265653a20702d3e726566203e2030290000000000000000000072161d68'
+03:35:57.343 �
+03:35:57.343 [BOOT] 3awedlou esp32-gateway
+03:35:57.343 [BOOT] bench build - UART link verified 2026-12-01
+03:35:57.343 [BOOT] chip=ESP32-D0WD-V3 rev=301 flash=4194304 psram=0 bytes
+03:35:57.343 [WIFI] connecting to 'MAXBOX5G_251C'
+03:35:57.343 [BOOT] setup complete
+03:35:57.343 [UART] 10s: frames=0(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:36:01.340 [WIFI] reconnecting...
+03:36:01.340 E (8618) wifi:sta is connecting, cannot set config
+03:36:04.653 [WIFI] connected
+03:36:04.653 [MQTT] connecting...
+03:36:05.227 [MQTT] connected
+03:36:05.228 [MQTT] subscribed: 3awedlou/machines/3awedlou-001/commands
+03:36:07.343 [UART] 10s: frames=18(+18) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:36:13.204 [NTP] time synced (UTC)
+03:36:17.334 [UART] 10s: frames=38(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:36:27.341 [UART] 10s: frames=58(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:36:37.343 [UART] 10s: frames=78(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)
+03:36:47.335 [UART] 10s: frames=98(+20) badCrc=0(+0, unprinted=0) malformed=0(+0)

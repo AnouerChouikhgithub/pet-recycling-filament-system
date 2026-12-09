@@ -3,7 +3,7 @@
 Status: link VERIFIED on hardware 2026-12-01 (Mega 2560 + ESP32 DevKit,
 TEST_MODE 1, heater and stepper power disconnected).  Frames, CRC,
 heartbeats, ACKs and link-loss behaviour were observed; see
-firmware/docs/SESSION-STATUS.md for the evidence table.
+docs/evidence/SESSION-STATUS.md for the evidence table.
 
 Line-delimited ASCII.  Mega Serial1 (TX1 pin 18 / RX1 pin 19) <-> ESP32
 UART1 (GPIO16 RX / GPIO17 TX), 115200 8N1, no flow control.

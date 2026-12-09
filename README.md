@@ -5,10 +5,38 @@ filament: a PID-controlled cartridge heater (PET extrusion near 245 C) and a
 stepper-driven feed roller, with an ESP32 gateway that will expose the machine
 to the 3awedlou backend over MQTT.
 
-**Status (2026-12-01):** UART link between the two boards **verified on real
-hardware**. Heater, PID, safety, actuators and the MQTT/backend path are
-**not** hardware-verified. `TEST_MODE` is **1** on both sketches, so the bench
-build cannot energise the heater or the stepper.
+Part of the 3awedlou system. Repository map, data flow and the honest state
+of every part: [https://github.com/AnouerChouikhgithub/pet-recycling-filament-system/blob/main/docs/PROJECT-OVERVIEW.md](https://github.com/AnouerChouikhgithub/pet-recycling-filament-system/blob/main/docs/PROJECT-OVERVIEW.md) (also in
+`docs/PROJECT-OVERVIEW.md`).
+
+## Status
+
+`Verified` = seen in real output that is stored in this repository.
+`Bench-only` = the firmware behaved correctly, the physical result did not.
+`Untested` = no hardware run. Never read this table as more than it is.
+
+| Area | State | Evidence / limit |
+|---|---|---|
+| UART link Mega <-> ESP32 | **Verified on hardware** (2026-12-01) | `docs/evidence/SESSION-STATUS.md`; `docs/evidence/bench-logs/uart_link_*`: 1132 frames, `badCrc=0 malformed=0`, 10/10 temperature pairs with worst delta **0 dC** |
+| Frame format, CRC, command validation | **Verified on hardware** | same session: `CRC_TEST FFFF A12B 29B1`, `[ACK] accepted=1 reason=0` for 245, `accepted=0 reason=3` for 300/101/-1 |
+| Fan policy (floor at 20 %, 100 % on start/fault) | **Bench-only** | `fan 5 -> 20`, `fan 0 -> 0`, `start -> fan=100` in `docs/evidence/bench-logs/`; the fans now turn at 100 % with the 12 V on (2026-12-08), which clears the 2026-12-03 "both fans dead" finding.  The per-channel floor on a running machine is still unproven (test 20 NOT RUN) |
+| Per-channel fans (`setFanA`/`setFanB`, separate A/B duty) | **Bench PASS, 2026-12-08** | tests 16-19, 21 PASS on hardware with the 12 V on: `fanA=30 fanB=100`, then `fanA=30 fanB=70`, then `fanA=45 fanB=45`, each with `accepted=true reason=0`; the owner saw A move alone, then B move alone, then both together.  Test 20 NOT RUN (`start` is not sent).  Logs: `docs/evidence/bench-logs/bench_20261208_2350_fanAB_results.txt` |
+| Heater, PID, safety latches, stepper | **Untested on hardware** | `TEST_MODE` is **1** on both sketches, so the bench build cannot energise the heater or the stepper; host tests and compile only |
+| ESP32 MQTT + backend path | **Untested end to end** | no firmware-to-backend run has been recorded; `#if MQTT_TLS` still stops the build, so plaintext loopback only |
+| Host unit tests (no hardware) | **Verified** | `firmware/tests/host`, 229 checks, 0 failures (`run-host-tests.sh`) |
+
+## Evidence
+
+Every claim in the status table above has a file behind it:
+
+- `docs/evidence/SESSION-STATUS.md` - the 2026-12-01 and 2026-12-03 hardware
+  sessions: boot lines, CRC vectors, temperature comparison, fan-policy
+  results, and the physical fan fault the owner reported.
+- `docs/evidence/bench-logs/` - the serial logs those results were read from,
+  plus `REPORT.md`. These files are copied unchanged after a run.
+
+A new bench run still writes its own logs into `firmware/tests/logs/`, which is
+git-ignored. Copy the logs you want to keep into `docs/evidence/bench-logs/`.
 
 ## Repository tree
 
@@ -42,15 +70,17 @@ PET-Recycling-Filament-System/
 │       ├── bench-test-plan.md      # staged pass/fail tests (and tomorrow's checklist)
 │       ├── uart-protocol.md        # frame format, commands, reason codes, MQTT mapping
 │       ├── safety-analysis.md      # hazards, fault reactions, known gaps
-│       ├── tuning-guide.md         # PID tuning procedure (gains still untuned)
-│       └── SESSION-STATUS.md       # record of the 2026-12-01 hardware session
+│       └── tuning-guide.md         # PID tuning procedure (gains still untuned)
 ├── cad/
 │   ├── PET-Recycling-Filament-System-Base - V3.2/   # base assembly (.SLDPRT + .STEP)
 │   └── 3D Printing/                 # 12 printable parts (.step)
 ├── docs/
-│   ├── Schematic Diagram_bb.pdf     # old wiring schematic (superseded)
+│   ├── README-wiring.md             # netlist, wiring notes, drawing method
 │   ├── Schematic Diagram v2 bb.pdf  # v2 wiring picture (Fritzing breadboard view)
-│   └── Schematic Diagram v2.fzz     # editable Fritzing source of that picture
+│   ├── Schematic Diagram v2.fzz     # editable Fritzing source of that picture
+│   └── evidence/                    # bench evidence (see Evidence below)
+│       ├── SESSION-STATUS.md        # 2026-12-01/03 hardware session record
+│       └── bench-logs/              # raw serial logs the results came from
 └── LICENSE                          # MIT
 ```
 
@@ -58,9 +88,9 @@ PET-Recycling-Filament-System/
 
 > **Wiring:** the current wiring is documented in `docs/README-wiring.md`
 > (netlist + the Fritzing breadboard picture `docs/Schematic Diagram v2 bb.pdf`).
-> The old `docs/Schematic Diagram_bb.pdf`
-> and its Fritzing source are **superseded** - they show no ESP32, no L298N,
-> no UART level shifting, and both fans wired straight to 12 V.
+> The March 2026 wiring export and its Fritzing source are **superseded**: they
+> show no ESP32, no L298N, no UART level shifting, and both fans wired straight
+> to 12 V. They moved out of this repository to the owner's archive folder.
 
 | Component | Role | Notes |
 |---|---|---|
@@ -151,8 +181,8 @@ while both boards are on USB.
 
 All nine bench tests (CRC vectors, both directions, heartbeats, telemetry,
 ACKs, 10-minute soak, link loss) passed with heater and stepper power
-disconnected; evidence in `firmware/tests/logs/` and
-`firmware/docs/SESSION-STATUS.md`.
+disconnected; evidence in `docs/evidence/bench-logs/` and
+`docs/evidence/SESSION-STATUS.md`.
 
 ## Firmware behaviour
 
@@ -271,7 +301,9 @@ document** - read that file first.
 ## Related docs
 
 - `firmware/docs/BUILD-AND-TEST.md`, `bench-test-plan.md`, `uart-protocol.md`,
-  `safety-analysis.md`, `tuning-guide.md`, `SESSION-STATUS.md`
+  `safety-analysis.md`, `tuning-guide.md`
+- `docs/README-wiring.md`
+- `docs/evidence/SESSION-STATUS.md` and `docs/evidence/bench-logs/`
 - Backend: https://github.com/AnouerChouikhgithub/PET-Recycling-Filament-System-Backend
 
 ## License

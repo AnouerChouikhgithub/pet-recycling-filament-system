@@ -1,0 +1,8 @@
+==============================================================================
+TEST RESULT TABLE  (20261201_021705)
+==============================================================================
+9  link loss (unplug GPIO16)  PASS     fault: [UART] LINK FAULT: no frames from Mega | restored: [UART] link restored | Mega frames 246 -> 248
+
+PASS: 1  FAIL: 0  NOT RUN: 0
+mega log:  C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_021705_mega.log
+esp32 log: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_021705_esp32.log

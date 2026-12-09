@@ -1,7 +1,7 @@
 # BUILD-AND-TEST.md - firmware build, flash and bench guide
 
 Status: the UART link between the two boards is VERIFIED on hardware
-(2026-12-01, see docs/SESSION-STATUS.md).  Compile results are real.
+(2026-12-01, see ../docs/evidence/SESSION-STATUS.md).  Compile results are real.
 Actuators, MQTT and the backend are still UNTESTED on hardware.
 
 ## Toolchain (verified installed on this PC)
@@ -157,7 +157,8 @@ py -3 firmware\tests\uart_link_test.py --mega COM14 --esp COM13 --link-loss
 ```
 
 The script reads both USB consoles continuously (Mega 9600, ESP32
-115200), writes timestamped logs into `firmware/tests/logs/`, drives
+115200), writes timestamped logs into `firmware/tests/logs/` (git-ignored; copy the
+ones you keep into `docs/evidence/bench-logs/`), drives
 TESTS 1-9 and exits non-zero if any test fails.  It releases DTR/RTS
 after opening the ports: asserted lines hold EN low and can leave the
 ESP32 in ROM download mode.

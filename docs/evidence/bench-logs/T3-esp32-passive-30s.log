@@ -1,0 +1,33 @@
+23:25:29.292 ### capture start 2026-10-06 23:25:29.286 port=COM15 baud=115200 seconds=30 send='' sendDelaySec=0 reset=True
+23:25:29.462 ### RTS reset pulse done
+23:25:29.475 ???ets Jul 29 2019 12:21:46
+23:25:29.475 rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+23:25:29.475 configsip: 0, SPIWP:0xee
+23:25:29.475 clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+23:25:29.475 ?ets Jul 29 2019 12:21:46
+23:25:29.501 rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+23:25:29.502 configsip: 0, SPIWP:0xee
+23:25:29.504 clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+23:25:29.509 mode:DIO, clock div:1
+23:25:29.509 load:0x3fff0030,len:4876
+23:25:29.509 ho 0 tail 12 room 4
+23:25:29.509 load:0x40078000,len:16532
+23:25:29.510 load:0x40080400,len:3500
+23:25:29.510 entry 0x400805b4
+23:25:29.852 [BOOT] 3awedlou esp32-gateway
+23:25:29.852 [BOOT] UNTESTED on hardware - bench build
+23:25:29.852 E (68) task_wdt: esp_task_wdt_init(517): TWDT already initialized
+23:25:29.946 [WIFI] connecting to 'MAXBOX5G_251C'
+23:25:29.946 [BOOT] setup complete
+23:25:33.930 [WIFI] reconnecting...
+23:25:37.343 [WIFI] connected
+23:25:37.343 [MQTT] connecting...
+23:25:37.343 [MQTT] disconnected, reason 0
+23:25:40.344 [MQTT] connecting...
+23:25:40.344 [MQTT] disconnected, reason 0
+23:25:46.351 [MQTT] connecting...
+23:25:46.351 [MQTT] disconnected, reason 0
+23:25:47.081 [NTP] time synced (UTC)
+23:25:58.341 [MQTT] connecting...
+23:25:58.342 [MQTT] disconnected, reason 0
+23:25:59.489 ### capture end

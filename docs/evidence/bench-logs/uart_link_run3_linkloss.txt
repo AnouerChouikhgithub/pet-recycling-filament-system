@@ -1,0 +1,16 @@
+opening Mega COM14 @9600 and ESP32 COM13 @115200 ...
+logs: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_021705_mega.log | C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_021705_esp32.log
+settling 5 s (a port open can reset the boards) ...
+startup esp  STATS temp10=922 setpoint=245 duty=0 state=0 steps=0 fault=0 ageMs=308
+startup mega COUNTERS frames=6 badCrc=0 framing=0 oversize=0 hbRx=6
+TEST 9: unplug the GPIO16 wire NOW, keep it out ~10 s, reconnect.
+         recording 240 s ...
+==============================================================================
+TEST RESULT TABLE  (20261201_021705)
+==============================================================================
+9  link loss (unplug GPIO16)  PASS     fault: [UART] LINK FAULT: no frames from Mega | restored: [UART] link restored | Mega frames 246 -> 248
+
+PASS: 1  FAIL: 0  NOT RUN: 0
+mega log:  C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_021705_mega.log
+esp32 log: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_021705_esp32.log
+results: C:\Users\Anouer PC\Documents\PET-Recycling-Filament-System\firmware\tests\logs\uart_link_20261201_021705_results.txt

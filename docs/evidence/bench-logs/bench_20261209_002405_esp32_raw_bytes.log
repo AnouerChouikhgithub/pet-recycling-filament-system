@@ -1,0 +1,6 @@
+# capture COM13 @ 115200, 2026-12-09T00:23:56, 26 s
+00:24:00.953 [NTP] time synced (UTC)
+00:24:05.325 [UART] 10s: frames=0(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)
+00:24:05.325 DIAG raw=1
+00:24:15.331 [UART] 10s: frames=0(+0) badCrc=0(+0, unprinted=0) malformed=0(+0)
+00:24:15.332 DIAG raw=1
