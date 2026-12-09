@@ -152,6 +152,13 @@
                                      // TODO(anouer): confirm against the real thermal response
 #define RUNAWAY_SEC         10UL     // thermal runaway: duration (s)
 #define RUNAWAY_SUPPRESS_S  60UL     // thermal runaway: suppress after a setpoint drop (s)
+#define RUNAWAY_DROP_C       2.0f    // thermal runaway: a drop this far below the
+                                     // HIGHEST reading seen while the guard counts
+                                     // means the block is cooling, not stuck.  It is a
+                                     // drop from the peak, not a one-sample decrease:
+                                     // +-0.7 C of sensor noise moves one sample by up
+                                     // to 1.4 C, while a real cooldown above the
+                                     // margin moves ~0.44 C/s (2 C in under 5 s).
 
 // --- Stepper --------------------------------------------------------------
 #define MAX_STEPS_PER_SEC   2500.0f  // absolute speed cap (steps / s)

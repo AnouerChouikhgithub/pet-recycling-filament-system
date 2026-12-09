@@ -27,6 +27,7 @@ sources=(
   "$repo/firmware/mega-controller/safety.cpp"
   "$repo/firmware/mega-controller/state_machine.cpp"
   "$repo/firmware/mega-controller/fan.cpp"
+  "$repo/firmware/mega-controller/pid.cpp"
 )
 
 run_native() {

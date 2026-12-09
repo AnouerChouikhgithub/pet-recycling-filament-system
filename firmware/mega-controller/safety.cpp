@@ -245,8 +245,9 @@ void safetyNoteSetpointChange(uint32_t nowMs)
  * v2: never fires within RUNAWAY_SUPPRESS_S of a setpoint change. */
 void checkRunaway(float temperature, float setpoint, uint32_t nowMs, bool *heaterRequested)
 {
-    static bool risingWhileOff = false;
-    static uint32_t risingStart = 0UL;
+    static bool aboveMargin = false;
+    static uint32_t aboveStartMs = 0UL;
+    static float peakAboveMargin = 0.0f;
 
     if (temperature < 0.0f) return;
 
@@ -254,18 +255,41 @@ void checkRunaway(float temperature, float setpoint, uint32_t nowMs, bool *heate
         nowMs - setpointChangedAt < RUNAWAY_SUPPRESS_S * 1000UL) {
         /* Inside the post-change suppression window: do not accumulate
          * runaway time and do not fire. */
-        risingWhileOff = false;
+        aboveMargin = false;
         return;
     }
 
-    if (temperature > setpoint + RUNAWAY_MARGIN_C) {
-        if (!risingWhileOff) { risingWhileOff = true; risingStart = nowMs; }
-        if (nowMs - risingStart >= RUNAWAY_SEC * 1000UL) {
+    /* v2.3: a FALLING reading is a normal cooldown, never a runaway.  This
+     * guard exists to catch a reading that stays above the margin while the
+     * heater is off (stuck relay) or that the controller cannot hold down.
+     * Measured on the bench: lowering 120 -> 60 C left the block at 98 C with
+     * the heater off and the reading falling, and the old code latched
+     * FAULT_THERMAL_RUNAWAY 71 s later.  A stuck heater still makes the
+     * reading rise, so that protection is unchanged.
+     *
+     * v2.4: "falling" is a DROP of RUNAWAY_DROP_C below the highest reading
+     * seen since counting began, not a one-sample decrease.  A one-sample
+     * test fails both ways at the bench noise level: +-0.7 C makes every
+     * other sample read lower, so a stuck heater above the margin would
+     * reset the timer forever and never latch; a fixed per-sample hysteresis
+     * cannot replace it either, because a real cooldown moves only ~0.09 C
+     * per 200 ms loop.  Over the run, a cooldown above the margin falls
+     * ~0.44 C/s, so it always drops RUNAWAY_DROP_C well before RUNAWAY_SEC. */
+    bool cooling = aboveMargin && (temperature < peakAboveMargin - RUNAWAY_DROP_C);
+
+    if (temperature > setpoint + RUNAWAY_MARGIN_C && !cooling) {
+        if (!aboveMargin) {
+            aboveMargin = true;
+            aboveStartMs = nowMs;
+            peakAboveMargin = temperature;
+        }
+        if (temperature > peakAboveMargin) peakAboveMargin = temperature;
+        if (nowMs - aboveStartMs >= RUNAWAY_SEC * 1000UL) {
             faultSet(FAULT_THERMAL_RUNAWAY);
             *heaterRequested = false;
         }
     } else {
-        risingWhileOff = false;
+        aboveMargin = false;
     }
 }
 
