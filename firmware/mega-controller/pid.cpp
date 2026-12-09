@@ -131,7 +131,11 @@ static inline void pidComputeIntegral(Pid *p, float dt)
      * back. */
     if (p->dutyTarget >= PID_DUTY_MAX && p->error > 0.0f) return;  // top, wants more: skip
     if (p->dutyTarget <= PID_DUTY_MIN && p->error < 0.0f) return;  // bottom, wants less: skip
-    p->integral += PID_KI * p->error * dt;
+    /* v2.5: use the INSTANCE gain, not the compile-time macro.  The struct
+     * field p->ki was set by pidInit() and then ignored here, so Ki could not
+     * be tuned without editing this file (the thermal simulator showed
+     * identical runs for Ki 0.02 and Ki 0.1). */
+    p->integral += p->ki * p->error * dt;
     p->integral = clampf(p->integral, -PID_INT_CLAMP, PID_INT_CLAMP);
 }
 

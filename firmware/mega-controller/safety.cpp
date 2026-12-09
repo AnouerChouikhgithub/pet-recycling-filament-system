@@ -67,6 +67,8 @@ static void coldStartReset(void)
     coldStartSamples = 0;
 }
 
+static void sensorFaultReset(void);   /* defined with the sensor checks below */
+
 void safetyInit(void)
 {
     for (uint8_t i = 0; i < FAULT_COUNT; ++i) {
@@ -75,6 +77,7 @@ void safetyInit(void)
         faultStates[i].clearCount = 0;
     }
     coldStartReset();
+    sensorFaultReset();
 }
 
 static void faultSet(FaultCode code)
@@ -355,13 +358,24 @@ void checkNoRise(float temperature, float previous, bool heaterRequested,
  *   - the 255.0f first-sample sentinel is replaced by an explicit bool;
  *   - the 3-cycle auto-clear is REMOVED: the latch stays set until an
  *     explicit safetyClearFaults() from the state machine. */
+/* State of the sensor plausibility checks.  File scope (not function
+ * statics) so that safetyInit() can clear it: a host test that runs several
+ * scenarios in one process must start each one from a clean state. */
+static bool     sensorHaveFirstSample = false;
+static float    sensorFirstSample = 0.0f;
+static uint32_t sensorRateCheckStart = 0UL;
+static uint32_t sensorStuckOnStart = 0UL;
+
+static void sensorFaultReset(void)
+{
+    sensorHaveFirstSample = false;
+    sensorFirstSample = 0.0f;
+    sensorRateCheckStart = 0UL;
+    sensorStuckOnStart = 0UL;
+}
+
 bool safetySensorFaultCheck(float temperature, float setpoint, float previousTemperature, uint32_t nowMs, float heaterDuty, uint8_t *sensorFaultCounter)
 {
-    static bool haveFirstSample = false;
-    static float firstSample = 0.0f;
-    static uint32_t rateCheckStart = 0UL;
-    static uint32_t stuckOnStart = 0UL;
-
     bool sensorFault = false;
 
     if (isnan(temperature) || isinf(temperature) || temperature < TEMP_MIN_VALID || temperature > TEMP_MAX_VALID) {
@@ -369,29 +383,29 @@ bool safetySensorFaultCheck(float temperature, float setpoint, float previousTem
     }
 
     if (!sensorFault) {
-        if (!haveFirstSample) {
-            haveFirstSample = true;
-            firstSample = temperature;
-            rateCheckStart = nowMs;
-        } else if (nowMs - rateCheckStart >= 1000UL) {
+        if (!sensorHaveFirstSample) {
+            sensorHaveFirstSample = true;
+            sensorFirstSample = temperature;
+            sensorRateCheckStart = nowMs;
+        } else if (nowMs - sensorRateCheckStart >= 1000UL) {
             /* |T - previous_1s_sample| > 20 C/s is not physically plausible
              * on a 50 W-class heater: latch the sensor fault. */
-            if (fabsf(temperature - firstSample) > 20.0f) sensorFault = true;
-            rateCheckStart = nowMs;
-            firstSample = temperature;
+            if (fabsf(temperature - sensorFirstSample) > 20.0f) sensorFault = true;
+            sensorRateCheckStart = nowMs;
+            sensorFirstSample = temperature;
         }
     } else {
-        haveFirstSample = false;
-        firstSample = 0.0f;
-        rateCheckStart = nowMs;
+        sensorHaveFirstSample = false;
+        sensorFirstSample = 0.0f;
+        sensorRateCheckStart = nowMs;
     }
 
     if (!sensorFault && heaterDuty >= 204.0f) {
         if (fabsf(temperature - setpoint) < 1.0f) {
-            if (stuckOnStart == 0UL) stuckOnStart = nowMs;
-            if (nowMs - stuckOnStart >= 2000UL) sensorFault = true;
+            if (sensorStuckOnStart == 0UL) sensorStuckOnStart = nowMs;
+            if (nowMs - sensorStuckOnStart >= 2000UL) sensorFault = true;
         } else {
-            stuckOnStart = 0UL;
+            sensorStuckOnStart = 0UL;
         }
     }
 
