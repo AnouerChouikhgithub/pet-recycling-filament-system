@@ -1,0 +1,501 @@
+=== 3awedlou thermal simulator (real pid.cpp + safety.cpp) ===
+plant: Ta 19.75 C, Ac 4.635e-05 1/s, B 3.214e-11 1/(s K^3), G 5.66 C/s, td 6.0 s
+loss is convection + T^4 radiation; the linear model it replaces was
+tau 233.8 s / K 1206 C / ceiling 1227 C (not physical).
+DATA STOPS AT 125 C: every 245 C result is extrapolation.
+gain set 1: current  Kp 5  Ki 0.1   Kd 30  Kp 5.00  Ki 0.100  Kd 30.0
+gain set 2: proposed Kp 5  Ki 0.02  Kd 30  Kp 5.00  Ki 0.020  Kd 30.0
+
+=== plant spread: tau x K x td x ambient x heater, target 245 C ===
+    tau and K and td each at -30/0/+30 %, ambient 15/21/30 C,
+    sensor noise +-0.7 C, heater -20/+20 %.  Both gain sets.
+    NOTE: the K spread and the heater tolerance both scale the heat
+    input (Pmax), so a K-30 + heater-20 row is the same knob twice.
+tau-30 K-30 td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.37  settle  never  hold 242.36..248.14  fault 0
+tau-30 K-30 td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.42  settle  never  hold 214.38..247.42  fault 0
+tau-30 K-30 td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +6.61  settle  never  hold  14.31.. 34.42  fault 4
+   first fault at 210.6 s, reading 251.45 C, mask 0x10
+tau-30 K-30 td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.36  settle  never  hold 239.31..248.36  fault 0
+tau-30 K-30 td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.21  settle  never  hold 242.46..247.70  fault 0
+tau-30 K-30 td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.83  settle  never  hold 215.87..247.83  fault 0
+tau-30 K-30 td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +6.60  settle  never  hold  20.30.. 38.20  fault 4
+   first fault at 208.6 s, reading 251.60 C, mask 0x10
+tau-30 K-30 td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.67  settle  never  hold 239.40..248.67  fault 0
+tau-30 K-30 td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +4.96  settle  never  hold 242.29..247.60  fault 0
+tau-30 K-30 td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.38  settle  never  hold 218.23..247.38  fault 0
+tau-30 K-30 td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +6.80  settle  never  hold 240.62..248.76  fault 0
+tau-30 K-30 td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.37  settle  never  hold 239.53..248.37  fault 0
+tau-30 K-30 tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.85  settle  never  hold  20.25..248.01  fault 1
+   first fault at 1764.4 s, reading 244.33 C, mask 0x02
+tau-30 K-30 tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.49  settle  never  hold 214.33..248.49  fault 0
+tau-30 K-30 tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.86  settle  never  hold 240.62..249.29  fault 0
+tau-30 K-30 tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.13  settle  never  hold 238.73..249.13  fault 0
+tau-30 K-30 tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.68  settle  never  hold 241.94..248.37  fault 0
+tau-30 K-30 tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.01  settle  never  hold 215.83..248.01  fault 0
+tau-30 K-30 tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.38  settle  never  hold 239.87..249.64  fault 0
+tau-30 K-30 tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.24  settle  never  hold 238.79..249.24  fault 0
+tau-30 K-30 tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.35  settle  never  hold 241.12..248.71  fault 0
+tau-30 K-30 tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.90  settle  never  hold 218.20..248.90  fault 0
+tau-30 K-30 tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +6.74  settle  never  hold  29.30.. 44.81  fault 4
+   first fault at 212.2 s, reading 250.73 C, mask 0x10
+tau-30 K-30 tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.45  settle  never  hold 238.68..249.45  fault 0
+tau-30 K-30 td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.69  settle  never  hold  14.35..248.46  fault 1
+   first fault at 660.2 s, reading 244.90 C, mask 0x02
+tau-30 K-30 td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.34  settle  never  hold 213.30..248.34  fault 0
+tau-30 K-30 td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.98  settle  never  hold  14.31.. 35.80  fault 4
+   first fault at 221.6 s, reading 251.45 C, mask 0x10
+tau-30 K-30 td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.38  settle  never  hold 238.15..250.38  fault 0
+tau-30 K-30 td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.48  settle  never  hold  20.31.. 67.50  fault 1
+   first fault at 391.8 s, reading 244.73 C, mask 0x02
+tau-30 K-30 td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.02  settle  never  hold 214.81..249.02  fault 0
+tau-30 K-30 td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.39  settle  never  hold 239.16..250.38  fault 0
+tau-30 K-30 td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.74  settle  never  hold 238.37..250.74  fault 0
+tau-30 K-30 td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.29  settle  never  hold 242.08..249.15  fault 0
+tau-30 K-30 td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.02  settle  never  hold 217.18..249.02  fault 0
+tau-30 K-30 td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.58  settle  never  hold  29.30.. 45.40  fault 4
+   first fault at 217.8 s, reading 250.81 C, mask 0x10
+tau-30 K-30 td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.04  settle  never  hold 238.08..250.04  fault 0
+tau-30 Knom td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.05  settle  never  hold 240.95..248.82  fault 0
+tau-30 Knom td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.39  settle  never  hold 238.90..248.39  fault 0
+tau-30 Knom td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.49  settle  never  hold  14.31.. 32.77  fault 4
+   first fault at 191.8 s, reading 254.55 C, mask 0x10
+tau-30 Knom td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.18  settle  never  hold 236.27..249.18  fault 0
+tau-30 Knom td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +6.68  settle  never  hold 240.89..248.36  fault 0
+tau-30 Knom td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.38  settle  never  hold 238.99..248.38  fault 0
+tau-30 Knom td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.15  settle  never  hold 237.08..249.95  fault 0
+tau-30 Knom td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.02  settle  never  hold 236.69..250.02  fault 0
+tau-30 Knom td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +6.28  settle  never  hold 239.77..248.47  fault 0
+tau-30 Knom td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.54  settle  never  hold 239.15..248.54  fault 0
+tau-30 Knom td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.62  settle  never  hold  29.30.. 42.93  fault 4
+   first fault at 187.8 s, reading 253.83 C, mask 0x10
+tau-30 Knom td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.08  settle  never  hold 237.91..250.08  fault 0
+tau-30 Knom tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.08  settle  never  hold 240.25..249.19  fault 0
+tau-30 Knom tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.03  settle  never  hold 238.66..249.03  fault 0
+tau-30 Knom tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.92  settle  never  hold 233.64..251.09  fault 0
+tau-30 Knom tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +6.45  settle  never  hold 235.11..251.45  fault 0
+tau-30 Knom tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.20  settle  never  hold 241.05..249.71  fault 0
+tau-30 Knom tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.50  settle  never  hold 238.73..249.50  fault 0
+tau-30 Knom tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.04  settle  never  hold 234.50..252.68  fault 0
+tau-30 Knom tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +6.16  settle  never  hold 235.68..251.16  fault 0
+tau-30 Knom tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +6.91  settle  never  hold 241.25..248.84  fault 0
+tau-30 Knom tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.82  settle  never  hold 238.35..248.82  fault 0
+tau-30 Knom tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.31  settle  never  hold 231.92..252.54  fault 0
+tau-30 Knom tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +6.57  settle  never  hold 232.13..251.57  fault 0
+tau-30 Knom td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.16  settle  never  hold  14.31.. 36.24  fault 4
+   first fault at 225.8 s, reading 251.66 C, mask 0x10
+tau-30 Knom td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.44  settle  never  hold 237.63..249.44  fault 0
+tau-30 Knom td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +14.24  settle  never  hold 231.69..257.10  fault 0
+tau-30 Knom td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +12.53  settle  never  hold 227.73..257.53  fault 0
+tau-30 Knom td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.08  settle  never  hold  20.30.. 39.95  fault 4
+   first fault at 224.6 s, reading 251.68 C, mask 0x10
+tau-30 Knom td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.51  settle  never  hold 237.78..250.51  fault 0
+tau-30 Knom td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +14.57  settle  never  hold 231.70..257.27  fault 0
+tau-30 Knom td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +11.63  settle  never  hold 229.74..256.63  fault 0
+tau-30 Knom td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.37  settle  never  hold 239.05..250.33  fault 0
+tau-30 Knom td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.65  settle  never  hold 237.83..250.65  fault 0
+tau-30 Knom td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +14.15  settle  never  hold 230.74..256.77  fault 0
+tau-30 Knom td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +11.75  settle  never  hold 230.22..256.75  fault 0
+tau-30 K+30 td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.01  settle  never  hold  14.31.. 32.84  fault 4
+   first fault at 191.8 s, reading 252.21 C, mask 0x10
+tau-30 K+30 td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.36  settle  never  hold 238.57..249.36  fault 0
+tau-30 K+30 td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.62  settle  never  hold 235.25..254.17  fault 0
+tau-30 K+30 td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +8.34  settle  never  hold 229.67..253.34  fault 0
+tau-30 K+30 td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.18  settle  never  hold 238.20..250.26  fault 0
+tau-30 K+30 td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.41  settle  never  hold 237.92..249.41  fault 0
+tau-30 K+30 td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.54  settle  never  hold 233.84..253.75  fault 0
+tau-30 K+30 td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +7.85  settle  never  hold 231.51..252.85  fault 0
+tau-30 K+30 td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.57  settle  never  hold  29.30.. 43.02  fault 4
+   first fault at 188.2 s, reading 251.16 C, mask 0x10
+tau-30 K+30 td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.63  settle  never  hold 238.34..248.63  fault 0
+tau-30 K+30 td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.60  settle  never  hold 235.32..253.91  fault 0
+tau-30 K+30 td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +8.52  settle  never  hold 234.14..253.52  fault 0
+tau-30 K+30 tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.52  settle  never  hold 237.28..250.06  fault 0
+tau-30 K+30 tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.93  settle  never  hold 235.70..249.93  fault 0
+tau-30 K+30 tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +13.92  settle  never  hold 233.11..258.71  fault 0
+tau-30 K+30 tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +12.50  settle  never  hold 229.54..257.50  fault 0
+tau-30 K+30 tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.48  settle  never  hold  20.30.. 37.06  fault 4
+   first fault at 192.4 s, reading 253.78 C, mask 0x10
+tau-30 K+30 tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.99  settle  never  hold 237.00..250.99  fault 0
+tau-30 K+30 tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +14.12  settle  never  hold 233.91..259.12  fault 0
+tau-30 K+30 tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +12.93  settle  never  hold 229.07..257.93  fault 0
+tau-30 K+30 tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.00  settle  never  hold 239.47..249.46  fault 0
+tau-30 K+30 tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.40  settle  never  hold 235.94..250.40  fault 0
+tau-30 K+30 tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +13.86  settle  never  hold 233.68..258.86  fault 0
+tau-30 K+30 tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +12.81  settle  never  hold 230.63..257.81  fault 0
+tau-30 K+30 td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.01  settle  never  hold 234.90..252.48  fault 0
+tau-30 K+30 td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +7.16  settle  never  hold 231.71..252.16  fault 0
+tau-30 K+30 td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +20.36  settle  never  hold  14.31.. 32.99  fault 2
+   first fault at 189.6 s, reading 260.40 C, mask 0x04
+tau-30 K+30 td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +15.30  settle  never  hold  14.61..260.30  fault 2
+   first fault at 1099.6 s, reading 260.30 C, mask 0x04
+tau-30 K+30 td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.72  settle  never  hold 235.95..253.25  fault 0
+tau-30 K+30 td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +6.58  settle  never  hold 234.33..251.58  fault 0
+tau-30 K+30 td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +16.86  settle  never  hold  20.30.. 34.79  fault 2
+   first fault at 161.8 s, reading 260.34 C, mask 0x04
+tau-30 K+30 td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +15.98  settle  never  hold  20.52..260.98  fault 2
+   first fault at 1098.0 s, reading 260.30 C, mask 0x04
+tau-30 K+30 td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.23  settle  never  hold  29.30.. 43.31  fault 4
+   first fault at 188.6 s, reading 251.76 C, mask 0x10
+tau-30 K+30 td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +6.74  settle  never  hold 232.54..251.74  fault 0
+tau-30 K+30 td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +18.95  settle  never  hold  29.30.. 41.38  fault 2
+   first fault at 159.2 s, reading 260.65 C, mask 0x04
+tau-30 K+30 td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak +15.19  settle  never  hold  29.45..260.19  fault 2
+   first fault at 1129.2 s, reading 260.19 C, mask 0x04
+taunom K-30 td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +2.88  settle  never  hold  14.43.. 56.17  fault 1
+   first fault at 259.6 s, reading 244.52 C, mask 0x02
+taunom K-30 td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.17  settle  never  hold 208.53..247.17  fault 0
+taunom K-30 td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.99  settle  never  hold  14.42.. 51.82  fault 4
+   first fault at 227.0 s, reading 252.74 C, mask 0x10
+taunom K-30 td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.73  settle  never  hold 239.82..247.73  fault 0
+taunom K-30 td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +3.26  settle  never  hold  20.39.. 58.75  fault 1
+   first fault at 257.6 s, reading 245.88 C, mask 0x02
+taunom K-30 td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.25  settle  never  hold 210.28..247.25  fault 0
+taunom K-30 td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.72  settle  never  hold  20.38.. 54.70  fault 4
+   first fault at 225.8 s, reading 253.06 C, mask 0x10
+taunom K-30 td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.57  settle  never  hold 239.90..247.57  fault 0
+taunom K-30 td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.16  settle  never  hold  29.35.. 66.51  fault 4
+   first fault at 277.2 s, reading 251.75 C, mask 0x10
+taunom K-30 td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.28  settle  never  hold 213.01..247.28  fault 0
+taunom K-30 td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.53  settle  never  hold  29.34.. 59.19  fault 4
+   first fault at 222.8 s, reading 252.75 C, mask 0x10
+taunom K-30 td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.68  settle  never  hold 240.01..247.68  fault 0
+taunom K-30 tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.25  settle  never  hold  14.44.. 60.55  fault 4
+   first fault at 282.0 s, reading 252.28 C, mask 0x10
+taunom K-30 tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.25  settle  never  hold 208.30..247.25  fault 0
+taunom K-30 tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.77  settle  never  hold  14.42.. 52.51  fault 4
+   first fault at 230.0 s, reading 254.42 C, mask 0x10
+taunom K-30 tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.45  settle  never  hold 239.71..248.45  fault 0
+taunom K-30 tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +3.41  settle  never  hold  20.39.. 59.13  fault 1
+   first fault at 258.0 s, reading 245.89 C, mask 0x02
+taunom K-30 tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.06  settle  never  hold 210.07..247.06  fault 0
+taunom K-30 tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.47  settle  never  hold  20.38.. 55.28  fault 4
+   first fault at 228.2 s, reading 253.88 C, mask 0x10
+taunom K-30 tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.69  settle  never  hold 239.77..248.69  fault 0
+taunom K-30 tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.64  settle  never  hold  29.35.. 66.47  fault 4
+   first fault at 274.8 s, reading 252.01 C, mask 0x10
+taunom K-30 tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.51  settle  never  hold 212.81..247.51  fault 0
+taunom K-30 tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.84  settle  never  hold  29.34.. 59.06  fault 4
+   first fault at 219.6 s, reading 252.28 C, mask 0x10
+taunom K-30 tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.45  settle  never  hold 239.87..248.45  fault 0
+taunom K-30 td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.74  settle  never  hold  14.44.. 57.47  fault 1
+   first fault at 263.0 s, reading 245.98 C, mask 0x02
+taunom K-30 td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.97  settle  never  hold 207.55..247.97  fault 0
+taunom K-30 td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.14  settle  never  hold  14.42.. 52.19  fault 4
+   first fault at 225.8 s, reading 253.99 C, mask 0x10
+taunom K-30 td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.88  settle  never  hold 239.14..249.88  fault 0
+taunom K-30 td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +4.81  settle  never  hold  20.39.. 59.72  fault 1
+   first fault at 259.4 s, reading 245.61 C, mask 0x02
+taunom K-30 td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.90  settle  never  hold 209.32..247.90  fault 0
+taunom K-30 td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.67  settle  never  hold  20.38.. 54.83  fault 4
+   first fault at 222.8 s, reading 251.99 C, mask 0x10
+taunom K-30 td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.06  settle  never  hold 239.22..249.06  fault 0
+taunom K-30 td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.00  settle  never  hold  29.35.. 66.94  fault 4
+   first fault at 276.0 s, reading 251.79 C, mask 0x10
+taunom K-30 td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.87  settle  never  hold 212.07..247.87  fault 0
+taunom K-30 td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.72  settle  never  hold  29.34.. 59.26  fault 4
+   first fault at 219.4 s, reading 252.49 C, mask 0x10
+taunom K-30 td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.96  settle  never  hold 239.33..248.96  fault 0
+taunom Knom td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.38  settle  never  hold  14.42.. 52.43  fault 4
+   first fault at 231.4 s, reading 252.56 C, mask 0x10
+taunom Knom td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.37  settle  never  hold 239.28..247.37  fault 0
+taunom Knom td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.76  settle  never  hold  14.41.. 47.50  fault 4
+   first fault at 192.4 s, reading 254.95 C, mask 0x10
+taunom Knom td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.60  settle  never  hold 240.37..248.60  fault 0
+taunom Knom td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.31  settle  never  hold  20.38.. 55.28  fault 4
+   first fault at 230.0 s, reading 253.38 C, mask 0x10
+taunom Knom td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.78  settle  never  hold 239.37..247.78  fault 0
+taunom Knom td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.48  settle  never  hold  20.37.. 50.46  fault 4
+   first fault at 189.6 s, reading 253.82 C, mask 0x10
+taunom Knom td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.47  settle  never  hold 239.44..248.47  fault 0
+taunom Knom td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.03  settle  never  hold  29.34.. 59.88  fault 4
+   first fault at 228.2 s, reading 252.57 C, mask 0x10
+taunom Knom td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.57  settle  never  hold 239.52..247.57  fault 0
+taunom Knom td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.95  settle  never  hold  29.34.. 55.52  fault 4
+   first fault at 188.6 s, reading 253.99 C, mask 0x10
+taunom Knom td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.29  settle  never  hold 239.45..248.29  fault 0
+taunom Knom tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.88  settle  never  hold  14.43.. 52.86  fault 4
+   first fault at 232.4 s, reading 252.77 C, mask 0x10
+taunom Knom tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.38  settle  never  hold 239.27..248.38  fault 0
+taunom Knom tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.22  settle  never  hold  14.41.. 47.71  fault 4
+   first fault at 191.8 s, reading 253.07 C, mask 0x10
+taunom Knom tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.26  settle  never  hold 239.58..249.26  fault 0
+taunom Knom tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.72  settle  never  hold  20.38.. 55.56  fault 4
+   first fault at 230.2 s, reading 253.18 C, mask 0x10
+taunom Knom tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.14  settle  never  hold 239.36..248.14  fault 0
+taunom Knom tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.88  settle  never  hold  20.37.. 50.63  fault 4
+   first fault at 189.0 s, reading 252.29 C, mask 0x10
+taunom Knom tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.39  settle  never  hold 239.79..249.39  fault 0
+taunom Knom tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.10  settle  never  hold  29.34.. 60.34  fault 4
+   first fault at 230.0 s, reading 253.70 C, mask 0x10
+taunom Knom tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.35  settle  never  hold 239.49..248.35  fault 0
+taunom Knom tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.65  settle  never  hold  29.34.. 55.54  fault 4
+   first fault at 186.6 s, reading 252.47 C, mask 0x10
+taunom Knom tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.06  settle  never  hold 239.78..249.06  fault 0
+taunom Knom td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.32  settle  never  hold  14.43.. 52.99  fault 4
+   first fault at 231.4 s, reading 252.74 C, mask 0x10
+taunom Knom td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.72  settle  never  hold 238.66..249.72  fault 0
+taunom Knom td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.66  settle  never  hold  14.41.. 47.97  fault 4
+   first fault at 192.4 s, reading 254.82 C, mask 0x10
+taunom Knom td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.32  settle  never  hold 238.21..250.32  fault 0
+taunom Knom td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.10  settle  never  hold  20.38.. 55.81  fault 4
+   first fault at 230.0 s, reading 253.96 C, mask 0x10
+taunom Knom td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.98  settle  never  hold 238.76..248.98  fault 0
+taunom Knom td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.61  settle  never  hold  20.38.. 52.15  fault 4
+   first fault at 200.6 s, reading 256.32 C, mask 0x10
+taunom Knom td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.38  settle  never  hold 238.46..250.38  fault 0
+taunom Knom td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.56  settle  never  hold  29.34.. 60.06  fault 4
+   first fault at 225.8 s, reading 252.83 C, mask 0x10
+taunom Knom td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.63  settle  never  hold 238.90..248.63  fault 0
+taunom Knom td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.05  settle  never  hold  29.34.. 57.14  fault 4
+   first fault at 200.6 s, reading 256.06 C, mask 0x10
+taunom Knom td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.31  settle  never  hold 239.53..250.31  fault 0
+taunom K+30 td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.54  settle  never  hold  14.42.. 49.07  fault 4
+   first fault at 205.6 s, reading 253.35 C, mask 0x10
+taunom K+30 td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.75  settle  never  hold 240.85..247.75  fault 0
+taunom K+30 td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.69  settle  never  hold  14.41.. 45.79  fault 4
+   first fault at 177.0 s, reading 255.56 C, mask 0x10
+taunom K+30 td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.27  settle  never  hold 238.37..249.27  fault 0
+taunom K+30 td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.57  settle  never  hold  20.38.. 51.84  fault 4
+   first fault at 202.2 s, reading 253.51 C, mask 0x10
+taunom K+30 td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.22  settle  never  hold 241.08..248.22  fault 0
+taunom K+30 td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.13  settle  never  hold  20.37.. 49.06  fault 4
+   first fault at 177.0 s, reading 254.83 C, mask 0x10
+taunom K+30 td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.62  settle  never  hold 237.03..249.62  fault 0
+taunom K+30 td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.30  settle  never  hold  29.34.. 56.63  fault 4
+   first fault at 199.6 s, reading 253.34 C, mask 0x10
+taunom K+30 td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.13  settle  never  hold 240.88..248.13  fault 0
+taunom K+30 td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.54  settle  never  hold  29.34.. 53.71  fault 4
+   first fault at 170.0 s, reading 254.92 C, mask 0x10
+taunom K+30 td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.40  settle  never  hold 239.03..249.40  fault 0
+taunom K+30 tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.80  settle  never  hold  14.42.. 48.97  fault 4
+   first fault at 202.8 s, reading 253.07 C, mask 0x10
+taunom K+30 tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.47  settle  never  hold 238.80..248.47  fault 0
+taunom K+30 tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +13.93  settle  never  hold  14.41.. 47.11  fault 4
+   first fault at 188.6 s, reading 257.86 C, mask 0x10
+taunom K+30 tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.77  settle  never  hold 237.40..250.77  fault 0
+taunom K+30 tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.98  settle  never  hold  20.38.. 51.98  fault 4
+   first fault at 201.4 s, reading 252.47 C, mask 0x10
+taunom K+30 tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.08  settle  never  hold 240.18..249.08  fault 0
+taunom K+30 tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.67  settle  never  hold  20.37.. 49.91  fault 4
+   first fault at 183.8 s, reading 257.29 C, mask 0x10
+taunom K+30 tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.97  settle  never  hold 236.46..250.97  fault 0
+taunom K+30 tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.72  settle  never  hold  29.34.. 56.71  fault 4
+   first fault at 198.4 s, reading 252.67 C, mask 0x10
+taunom K+30 tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.45  settle  never  hold 239.94..249.45  fault 0
+taunom K+30 tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +13.75  settle  never  hold  29.34.. 54.79  fault 4
+   first fault at 180.6 s, reading 258.46 C, mask 0x10
+taunom K+30 tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +6.09  settle  never  hold 236.41..251.09  fault 0
+taunom K+30 td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.71  settle  never  hold  14.42.. 49.21  fault 4
+   first fault at 203.2 s, reading 254.82 C, mask 0x10
+taunom K+30 td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.19  settle  never  hold 240.36..250.19  fault 0
+taunom K+30 td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +15.16  settle  never  hold  14.41.. 48.02  fault 2
+   first fault at 196.0 s, reading 260.16 C, mask 0x04
+taunom K+30 td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +8.05  settle  never  hold 234.79..253.05  fault 0
+taunom K+30 td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.77  settle  never  hold  20.38.. 54.00  fault 4
+   first fault at 217.0 s, reading 254.76 C, mask 0x10
+taunom K+30 td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.23  settle  never  hold 240.50..249.23  fault 0
+taunom K+30 td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +15.04  settle  never  hold  20.37.. 48.32  fault 2
+   first fault at 169.2 s, reading 260.04 C, mask 0x04
+taunom K+30 td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +8.86  settle  never  hold 234.56..253.86  fault 0
+taunom K+30 td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.22  settle  never  hold  29.34.. 56.95  fault 4
+   first fault at 199.0 s, reading 254.36 C, mask 0x10
+taunom K+30 td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.32  settle  never  hold 240.39..250.32  fault 0
+taunom K+30 td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +15.05  settle  never  hold  29.33.. 53.47  fault 2
+   first fault at 166.2 s, reading 260.05 C, mask 0x04
+taunom K+30 td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +7.83  settle  never  hold 234.96..252.83  fault 0
+tau+30 K-30 td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +2.71  settle  never  hold  14.91.. 75.17  fault 1
+   first fault at 283.2 s, reading 245.80 C, mask 0x02
+tau+30 K-30 td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +1.86  settle  never  hold 201.19..246.86  fault 0
+tau+30 K-30 td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.08  settle  never  hold  14.86.. 68.54  fault 4
+   first fault at 242.0 s, reading 253.13 C, mask 0x10
+tau+30 K-30 td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.26  settle  never  hold 240.08..247.26  fault 0
+tau+30 K-30 td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +2.16  settle  never  hold  20.75.. 76.62  fault 1
+   first fault at 279.0 s, reading 245.03 C, mask 0x02
+tau+30 K-30 td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +1.93  settle  never  hold 203.30..246.93  fault 0
+tau+30 K-30 td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.58  settle  never  hold  20.71.. 70.60  fault 4
+   first fault at 239.6 s, reading 253.19 C, mask 0x10
+tau+30 K-30 td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.32  settle  never  hold 240.16..247.32  fault 0
+tau+30 K-30 td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +7.81  settle  never  hold  29.59.. 84.26  fault 4
+   first fault at 297.2 s, reading 252.38 C, mask 0x10
+tau+30 K-30 td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +1.73  settle  never  hold 206.52..246.73  fault 0
+tau+30 K-30 td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.05  settle  never  hold  29.55.. 74.11  fault 4
+   first fault at 236.6 s, reading 254.42 C, mask 0x10
+tau+30 K-30 td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.37  settle  never  hold 240.28..247.37  fault 0
+tau+30 K-30 tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +3.92  settle  never  hold  14.92.. 75.84  fault 1
+   first fault at 284.4 s, reading 245.78 C, mask 0x02
+tau+30 K-30 tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +1.95  settle  never  hold 200.83..246.95  fault 0
+tau+30 K-30 tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.90  settle  never  hold  14.87.. 69.00  fault 4
+   first fault at 242.6 s, reading 254.76 C, mask 0x10
+tau+30 K-30 tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.73  settle  never  hold 240.14..247.73  fault 0
+tau+30 K-30 tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +3.56  settle  never  hold  20.75.. 77.32  fault 1
+   first fault at 280.2 s, reading 245.03 C, mask 0x02
+tau+30 K-30 tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +1.82  settle  never  hold 202.95..246.82  fault 0
+tau+30 K-30 tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.34  settle  never  hold  20.71.. 71.01  fault 4
+   first fault at 240.0 s, reading 255.06 C, mask 0x10
+tau+30 K-30 tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.89  settle  never  hold 240.22..247.89  fault 0
+tau+30 K-30 tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +4.34  settle  never  hold  29.58.. 80.26  fault 1
+   first fault at 275.8 s, reading 245.54 C, mask 0x02
+tau+30 K-30 tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.08  settle  never  hold 206.20..247.08  fault 0
+tau+30 K-30 tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.90  settle  never  hold  29.55.. 74.35  fault 4
+   first fault at 235.8 s, reading 254.46 C, mask 0x10
+tau+30 K-30 tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.76  settle  never  hold 240.34..247.76  fault 0
+tau+30 K-30 td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +5.39  settle  never  hold  14.93.. 76.88  fault 1
+   first fault at 287.0 s, reading 245.87 C, mask 0x02
+tau+30 K-30 td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.51  settle  never  hold 200.20..247.51  fault 0
+tau+30 K-30 td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.32  settle  never  hold  14.87.. 69.37  fault 4
+   first fault at 242.8 s, reading 255.09 C, mask 0x10
+tau+30 K-30 td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.79  settle  never  hold 239.73..248.79  fault 0
+tau+30 K-30 td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.10  settle  never  hold  20.78.. 82.78  fault 4
+   first fault at 303.4 s, reading 251.74 C, mask 0x10
+tau+30 K-30 td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.52  settle  never  hold 202.33..247.52  fault 0
+tau+30 K-30 td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.07  settle  never  hold  20.71.. 71.35  fault 4
+   first fault at 240.0 s, reading 255.75 C, mask 0x10
+tau+30 K-30 td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.85  settle  never  hold 239.80..248.85  fault 0
+tau+30 K-30 td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +8.49  settle  never  hold  29.60.. 85.03  fault 4
+   first fault at 297.2 s, reading 252.99 C, mask 0x10
+tau+30 K-30 td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.02  settle  never  hold 205.58..247.02  fault 0
+tau+30 K-30 td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.50  settle  never  hold  29.55.. 74.67  fault 4
+   first fault at 235.8 s, reading 254.83 C, mask 0x10
+tau+30 K-30 td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.48  settle  never  hold 239.92..248.48  fault 0
+tau+30 Knom td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.13  settle  never  hold  14.87.. 69.53  fault 4
+   first fault at 248.0 s, reading 254.33 C, mask 0x10
+tau+30 Knom td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.36  settle  never  hold 239.29..247.36  fault 0
+tau+30 Knom td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.28  settle  never  hold  14.82.. 62.99  fault 4
+   first fault at 205.6 s, reading 254.76 C, mask 0x10
+tau+30 Knom td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.68  settle  never  hold 241.53..247.68  fault 0
+tau+30 Knom td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.89  settle  never  hold  20.72.. 71.51  fault 4
+   first fault at 245.2 s, reading 253.87 C, mask 0x10
+tau+30 Knom td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +1.95  settle  never  hold 239.49..246.95  fault 0
+tau+30 Knom td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.20  settle  never  hold  20.67.. 65.25  fault 4
+   first fault at 202.8 s, reading 255.18 C, mask 0x10
+tau+30 Knom td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.68  settle  never  hold 241.53..247.68  fault 0
+tau+30 Knom td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.49  settle  never  hold  29.55.. 74.93  fault 4
+   first fault at 242.0 s, reading 252.68 C, mask 0x10
+tau+30 Knom td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.29  settle  never  hold 239.72..247.29  fault 0
+tau+30 Knom td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.01  settle  never  hold  29.53.. 69.11  fault 4
+   first fault at 199.8 s, reading 255.23 C, mask 0x10
+tau+30 Knom td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.77  settle  never  hold 241.53..247.77  fault 0
+tau+30 Knom tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.97  settle  never  hold  14.87.. 69.92  fault 4
+   first fault at 248.0 s, reading 254.29 C, mask 0x10
+tau+30 Knom tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.69  settle  never  hold 239.37..247.69  fault 0
+tau+30 Knom tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.21  settle  never  hold  14.82.. 63.23  fault 4
+   first fault at 205.0 s, reading 255.16 C, mask 0x10
+tau+30 Knom tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.27  settle  never  hold 240.89..249.27  fault 0
+tau+30 Knom tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.69  settle  never  hold  20.72.. 71.91  fault 4
+   first fault at 245.4 s, reading 253.70 C, mask 0x10
+tau+30 Knom tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.77  settle  never  hold 239.56..247.77  fault 0
+tau+30 Knom tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.46  settle  never  hold  20.68.. 65.54  fault 4
+   first fault at 202.8 s, reading 254.87 C, mask 0x10
+tau+30 Knom tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.27  settle  never  hold 240.89..249.27  fault 0
+tau+30 Knom tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.03  settle  never  hold  29.55.. 75.26  fault 4
+   first fault at 242.0 s, reading 253.44 C, mask 0x10
+tau+30 Knom tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +2.57  settle  never  hold 239.79..247.57  fault 0
+tau+30 Knom tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.40  settle  never  hold  29.53.. 69.37  fault 4
+   first fault at 199.8 s, reading 254.94 C, mask 0x10
+tau+30 Knom tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.27  settle  never  hold 240.89..249.27  fault 0
+tau+30 Knom td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.35  settle  never  hold  14.88.. 70.32  fault 4
+   first fault at 248.2 s, reading 254.86 C, mask 0x10
+tau+30 Knom td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.19  settle  never  hold 239.03..248.19  fault 0
+tau+30 Knom td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.23  settle  never  hold  14.82.. 63.62  fault 4
+   first fault at 206.0 s, reading 257.01 C, mask 0x10
+tau+30 Knom td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.69  settle  never  hold 240.90..249.69  fault 0
+tau+30 Knom td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.10  settle  never  hold  20.72.. 72.25  fault 4
+   first fault at 245.4 s, reading 254.12 C, mask 0x10
+tau+30 Knom td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.11  settle  never  hold 239.19..248.11  fault 0
+tau+30 Knom td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.28  settle  never  hold  20.68.. 65.86  fault 4
+   first fault at 203.2 s, reading 256.86 C, mask 0x10
+tau+30 Knom td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.12  settle  never  hold 240.85..249.12  fault 0
+tau+30 Knom td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.60  settle  never  hold  29.56.. 75.57  fault 4
+   first fault at 242.0 s, reading 254.19 C, mask 0x10
+tau+30 Knom td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.20  settle  never  hold 239.41..248.20  fault 0
+tau+30 Knom td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.22  settle  never  hold  29.53.. 69.71  fault 4
+   first fault at 200.6 s, reading 256.90 C, mask 0x10
+tau+30 Knom td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.12  settle  never  hold 240.85..249.12  fault 0
+tau+30 K+30 td-30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.19  settle  never  hold  14.83.. 65.03  fault 4
+   first fault at 219.4 s, reading 255.31 C, mask 0x10
+tau+30 K+30 td-30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.19  settle  never  hold 241.80..248.19  fault 0
+tau+30 K+30 td-30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.98  settle  never  hold  14.79.. 60.24  fault 4
+   first fault at 185.4 s, reading 255.40 C, mask 0x10
+tau+30 K+30 td-30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.74  settle  never  hold 241.39..248.74  fault 0
+tau+30 K+30 td-30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.05  settle  never  hold  20.69.. 67.26  fault 4
+   first fault at 217.0 s, reading 254.19 C, mask 0x10
+tau+30 K+30 td-30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.12  settle  never  hold 241.82..248.12  fault 0
+tau+30 K+30 td-30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.65  settle  never  hold  20.66.. 62.62  fault 4
+   first fault at 182.6 s, reading 256.17 C, mask 0x10
+tau+30 K+30 td-30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.34  settle  never  hold 239.95..249.34  fault 0
+tau+30 K+30 td-30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak  +9.53  settle  never  hold  29.53.. 70.71  fault 4
+   first fault at 212.6 s, reading 253.20 C, mask 0x10
+tau+30 K+30 td-30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.12  settle  never  hold 241.85..248.12  fault 0
+tau+30 K+30 td-30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.38  settle  never  hold  29.52.. 66.78  fault 4
+   first fault at 181.2 s, reading 255.31 C, mask 0x10
+tau+30 K+30 td-30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.80  settle  never  hold 239.55..248.80  fault 0
+tau+30 K+30 tdnom amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.72  settle  never  hold  14.84.. 65.30  fault 4
+   first fault at 219.0 s, reading 253.27 C, mask 0x10
+tau+30 K+30 tdnom amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.69  settle  never  hold 241.54..248.69  fault 0
+tau+30 K+30 tdnom amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.61  settle  never  hold  14.80.. 60.50  fault 4
+   first fault at 185.2 s, reading 255.08 C, mask 0x10
+tau+30 K+30 tdnom amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.22  settle  never  hold 240.30..249.22  fault 0
+tau+30 K+30 tdnom amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.95  settle  never  hold  20.69.. 67.43  fault 4
+   first fault at 216.4 s, reading 253.68 C, mask 0x10
+tau+30 K+30 tdnom amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.69  settle  never  hold 241.55..248.69  fault 0
+tau+30 K+30 tdnom amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.55  settle  never  hold  20.66.. 62.84  fault 4
+   first fault at 182.6 s, reading 254.84 C, mask 0x10
+tau+30 K+30 tdnom amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.56  settle  never  hold 240.36..249.56  fault 0
+tau+30 K+30 tdnom amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.18  settle  never  hold  29.54.. 70.98  fault 4
+   first fault at 212.6 s, reading 253.45 C, mask 0x10
+tau+30 K+30 tdnom amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.18  settle  never  hold 241.58..248.18  fault 0
+tau+30 K+30 tdnom amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.08  settle  never  hold  29.52.. 66.89  fault 4
+   first fault at 179.6 s, reading 255.83 C, mask 0x10
+tau+30 K+30 tdnom amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.88  settle  never  hold 239.86..249.88  fault 0
+tau+30 K+30 td+30 amb15 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.66  settle  never  hold  14.84.. 65.65  fault 4
+   first fault at 219.4 s, reading 255.79 C, mask 0x10
+tau+30 K+30 td+30 amb15 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.27  settle  never  hold 241.21..248.27  fault 0
+tau+30 K+30 td+30 amb15 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +14.81  settle  never  hold  14.82.. 63.04  fault 4
+   first fault at 202.8 s, reading 259.13 C, mask 0x10
+tau+30 K+30 td+30 amb15 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.87  settle  never  hold 239.32..249.87  fault 0
+tau+30 K+30 td+30 amb21 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +11.28  settle  never  hold  20.69.. 67.81  fault 4
+   first fault at 217.0 s, reading 255.14 C, mask 0x10
+tau+30 K+30 td+30 amb21 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +4.93  settle  never  hold 241.22..249.93  fault 0
+tau+30 K+30 td+30 amb21 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +13.49  settle  never  hold  20.66.. 63.18  fault 4
+   first fault at 184.2 s, reading 257.26 C, mask 0x10
+tau+30 K+30 td+30 amb21 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.42  settle  never  hold 238.93..250.42  fault 0
+tau+30 K+30 td+30 amb30 h-20%          | current  Kp 5  Ki 0.1   Kd 30  peak +10.68  settle  never  hold  29.54.. 71.25  fault 4
+   first fault at 212.6 s, reading 254.56 C, mask 0x10
+tau+30 K+30 td+30 amb30 h-20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +3.87  settle  never  hold 241.26..248.87  fault 0
+tau+30 K+30 td+30 amb30 h+20%          | current  Kp 5  Ki 0.1   Kd 30  peak +12.54  settle  never  hold  29.52.. 67.02  fault 4
+   first fault at 180.0 s, reading 256.40 C, mask 0x10
+tau+30 K+30 td+30 amb30 h+20%          | proposed Kp 5  Ki 0.02  Kd 30  peak  +5.44  settle  never  hold 239.35..250.44  fault 0
+
+=== fault cases (healthy plant except the injected fault) ===
+stuck heater at 200 C, nominal plant   | current  Kp 5  Ki 0.1   Kd 30  peak +180.97  settle  never  hold  44.01..380.97  fault 2
+   first fault at 156.8 s, reading 209.64 C, mask 0x14
+stuck heater at 200 C, nominal plant   | proposed Kp 5  Ki 0.02  Kd 30  peak +180.97  settle  never  hold 199.50..380.97  fault 2
+   first fault at 617.2 s, reading 244.51 C, mask 0x14
+stuck heater at 245 C, nominal plant   | current  Kp 5  Ki 0.1   Kd 30  peak +135.97  settle  never  hold  48.95..380.97  fault 2
+   first fault at 184.8 s, reading 254.09 C, mask 0x14
+stuck heater at 245 C, nominal plant   | proposed Kp 5  Ki 0.02  Kd 30  peak +135.97  settle  never  hold 243.28..380.97  fault 2
+   first fault at 610.8 s, reading 260.56 C, mask 0x14
+stuck heater at 245 C, fastest plant   | current  Kp 5  Ki 0.1   Kd 30  peak +210.30  settle  never  hold 237.80..455.30  fault 1
+   first fault at 608.2 s, reading 261.04 C, mask 0x16
+stuck heater at 245 C, fastest plant   | proposed Kp 5  Ki 0.02  Kd 30  peak +210.30  settle  never  hold 236.41..455.30  fault 1
+   first fault at 607.0 s, reading 260.71 C, mask 0x16
+open sensor at 200 C                   | current  Kp 5  Ki 0.1   Kd 30  peak -179.00  settle  never  hold -273.15..-273.15  fault 1
+   first fault at 0.0 s, reading -273.15 C, mask 0x02
+open sensor at 200 C                   | proposed Kp 5  Ki 0.02  Kd 30  peak -179.00  settle  never  hold -273.15..-273.15  fault 1
+   first fault at 0.0 s, reading -273.15 C, mask 0x02
+railed sensor at 200 C                 | current  Kp 5  Ki 0.1   Kd 30  peak +201.00  settle  never  hold 401.00..401.00  fault 1
+   first fault at 0.0 s, reading 401.00 C, mask 0x16
+railed sensor at 200 C                 | proposed Kp 5  Ki 0.02  Kd 30  peak +201.00  settle  never  hold 401.00..401.00  fault 1
+   first fault at 0.0 s, reading 401.00 C, mask 0x16
+
+=== gate summary: target 245 C, 162 spread scenarios ===
+gain set                           runs   peak>T+3    fault   settle     hold  unreachable
+current  Kp 5  Ki 0.1   Kd 30       162        159      127      162      162            0
+proposed Kp 5  Ki 0.02  Kd 30       162        119        3      162      162            0
+
+gain set                         fault cases
+current  Kp 5  Ki 0.1   Kd 30             1 of 5 failed
+proposed Kp 5  Ki 0.02  Kd 30             2 of 5 failed
+
+GATE (peak, healthy-plant faults, injected faults): FAILURES PRESENT
+Settle and hold failures are reported but are NOT part of the gate.
