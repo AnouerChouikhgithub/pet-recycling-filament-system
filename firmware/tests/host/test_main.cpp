@@ -25,6 +25,7 @@
 #include "state_machine.h"
 #include "fan.h"
 #include "motor_speed.h"     /* esp32-gateway/motor_speed.h */
+#include "pid.h"             /* mega-controller/pid.h */
 
 /* --- link stub: state_machine.cpp calls stepperSetSpeed() ------------- */
 extern "C" void stepperSetSpeed(float stepsPerSec) { (void)stepsPerSec; }
@@ -841,6 +842,167 @@ static void testFan(void)
 }
 
 /* ======================================================================= */
+/* 13. thermal runaway guard: stuck heater, noisy plateau, cooldown        */
+/* ======================================================================= */
+
+/* Clear the guard's memory: any reading well below the margin drops the run
+ * and the peak, which is what the controller does at a safe temperature. */
+static void runawayReset(float setpoint, uint32_t nowMs)
+{
+    bool req = true;
+    checkRunaway(20.0f, setpoint, nowMs, &req);
+}
+
+static void testRunawayGuard(void)
+{
+    section("runaway guard: stuck heater, noisy plateau, normal cooldown");
+
+    const float setpoint = 245.0f;
+    const uint32_t toleranceMs = 5UL * CTRL_LOOP_MS;
+
+    /* (a) stuck heater: the reading RISES above setpoint + margin */
+    {
+        safetyInit();
+        hostMillis += 1000;
+        const uint32_t base = hostMillis;
+        runawayReset(setpoint, base);
+        uint32_t firedAt = 0UL;
+        bool req = true;
+        for (uint32_t k = 0; k <= (RUNAWAY_SEC + 3UL) * 1000UL; k += CTRL_LOOP_MS) {
+            hostMillis = base + k;
+            const float t = setpoint + RUNAWAY_MARGIN_C + 2.0f
+                          + 3.0f * ((float)k / 1000.0f);
+            checkRunaway(t, setpoint, hostMillis, &req);
+            if (firedAt == 0UL && safetyFaultCode() == FAULT_THERMAL_RUNAWAY) firedAt = k;
+        }
+        CHECK_INT(safetyFaultCode(), FAULT_THERMAL_RUNAWAY);
+        CHECK(firedAt != 0UL);
+        CHECK(firedAt <= RUNAWAY_SEC * 1000UL + toleranceMs);
+        CHECK(!req);
+    }
+
+    /* (b) plateau above the margin with +-0.7 C noise still latches, within
+     *     RUNAWAY_SEC plus a small tolerance.  This is the case a one-sample
+     *     "falling" test got wrong: every downward step reset the timer. */
+    {
+        safetyInit();
+        hostMillis += 1000;
+        const uint32_t base = hostMillis;
+        runawayReset(setpoint, base);
+        uint32_t firedAt = 0UL;
+        bool req = true;
+        const float plateau = setpoint + RUNAWAY_MARGIN_C + 1.0f;
+        for (uint32_t k = 0; k <= (RUNAWAY_SEC + 5UL) * 1000UL; k += CTRL_LOOP_MS) {
+            hostMillis = base + k;
+            const float noise = ((k / CTRL_LOOP_MS) % 2UL == 0UL) ? -0.7f : 0.7f;
+            checkRunaway(plateau + noise, setpoint, hostMillis, &req);
+            if (firedAt == 0UL && safetyFaultCode() == FAULT_THERMAL_RUNAWAY) firedAt = k;
+        }
+        CHECK_INT(safetyFaultCode(), FAULT_THERMAL_RUNAWAY);
+        CHECK(firedAt != 0UL);
+        CHECK(firedAt <= RUNAWAY_SEC * 1000UL + toleranceMs);
+    }
+
+    /* (c) normal 120 -> 60 C cooldown: heater off, reading falling at the
+     *     measured bench rate.  No fault without the suppression window. */
+    {
+        safetyInit();
+        hostMillis += 1000;
+        const uint32_t base = hostMillis;
+        runawayReset(60.0f, base);
+        bool req = true;
+        for (uint32_t k = 0; k <= 300000UL; k += CTRL_LOOP_MS) {
+            hostMillis = base + k;
+            float t = 124.6f - 0.44f * ((float)k / 1000.0f);
+            if (t < 40.0f) t = 40.0f;
+            checkRunaway(t, 60.0f, hostMillis, &req);
+        }
+        CHECK_INT(safetyFaultCode(), FAULT_NONE);
+        CHECK(req);
+    }
+
+    /* (d) the same cooldown right after a setpoint change (suppression armed) */
+    {
+        safetyInit();
+        hostMillis += 1000;
+        const uint32_t base = hostMillis;
+        runawayReset(60.0f, base);
+        safetyNoteSetpointChange(base);
+        bool req = true;
+        for (uint32_t k = 0; k <= 120000UL; k += CTRL_LOOP_MS) {
+            hostMillis = base + k;
+            float t = 124.6f - 0.44f * ((float)k / 1000.0f);
+            if (t < 40.0f) t = 40.0f;
+            checkRunaway(t, 60.0f, hostMillis, &req);
+        }
+        CHECK_INT(safetyFaultCode(), FAULT_NONE);
+    }
+}
+
+/* ======================================================================= */
+/* 14. PID anti-windup: saturated top/bottom, sign of the error            */
+/* ======================================================================= */
+
+static void testPidAntiWindup(void)
+{
+    section("pid anti-windup: saturated top/bottom, sign of the error");
+
+    Pid p;
+
+    /* (a) bottom of the range with a POSITIVE error must accumulate.  On the
+     *     first call dutyTarget is still 0, which is exactly where the old
+     *     inverted test skipped: the integral stayed 0 and the heater
+     *     restarted late after a cooldown. */
+    pidInit(&p, 100.0f, OPERATION_MODE_REMOTE_CONTROLLED);
+    hostMillis += 200;
+    (void)pidCompute(&p, 99.0f, hostMillis);
+    CHECK(p.integral > 0.0f);
+
+    /* (b) bottom of the range with a NEGATIVE error (the 120 -> 60 C case)
+     *     must NOT wind down.  The old test let it run to the negative clamp,
+     *     and the heater then stayed off at 43 C. */
+    pidInit(&p, 60.0f, OPERATION_MODE_REMOTE_CONTROLLED);
+    for (int i = 0; i < 60; ++i) {
+        hostMillis += 200;
+        (void)pidCompute(&p, 124.0f, hostMillis);
+    }
+    CHECK_NEAR(p.output, 0.0f, 0.001f);
+    const float frozen = p.integral;
+    CHECK(frozen >= 0.0f);
+    for (int i = 0; i < 50; ++i) {
+        hostMillis += 200;
+        (void)pidCompute(&p, 124.0f, hostMillis);
+    }
+    CHECK_NEAR(p.integral, frozen, 0.001f);
+    CHECK_NEAR(p.output, 0.0f, 0.001f);
+
+    /* ... and a positive error at the bottom resumes accumulation at once */
+    for (int i = 0; i < 5; ++i) {
+        hostMillis += 200;
+        (void)pidCompute(&p, 59.0f, hostMillis);
+    }
+    CHECK(p.integral > frozen);
+
+    /* (c) top of the range with a POSITIVE error: the integral and the duty
+     *     both stop at MAX_HEATER_DUTY.  The setpoint lead clamp holds the
+     *     error at +10 C, so only the anti-windup and the clamp can stop it. */
+    pidInit(&p, 245.0f, OPERATION_MODE_REMOTE_CONTROLLED);
+    for (int i = 0; i < 1100; ++i) {
+        hostMillis += 200;
+        (void)pidCompute(&p, 20.0f, hostMillis);
+    }
+    CHECK_NEAR(p.dutyTarget, (float)MAX_HEATER_DUTY, 0.001f);
+    CHECK_NEAR(p.output, (float)MAX_HEATER_DUTY, 0.001f);
+    const float topped = p.integral;
+    CHECK(topped <= (float)MAX_HEATER_DUTY + 0.001f);
+    for (int i = 0; i < 50; ++i) {
+        hostMillis += 200;
+        (void)pidCompute(&p, 20.0f, hostMillis);
+    }
+    CHECK_NEAR(p.integral, topped, 0.001f);
+}
+
+/* ======================================================================= */
 
 int main(void)
 {
@@ -858,6 +1020,8 @@ int main(void)
     testColdStartGate();
     testFloatingInput();
     testFan();
+    testRunawayGuard();
+    testPidAntiWindup();
 
     printf("\n=== %d checks, %d failure(s) ===\n", gChecks, gFailures);
     if (gFailures != 0) {

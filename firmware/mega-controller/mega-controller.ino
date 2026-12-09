@@ -160,6 +160,10 @@ static float controlHeater(Pid *p, float temp, uint32_t nowMs, bool sensorOk,
     if (!heatEnabled) {
         p->integral = 0.0f;
         p->lastTimeMs = nowMs;
+        /* v2.2: while the heater is off the controller setpoint follows the
+         * saved target, so a run never starts from a stale value (the 245 C
+         * boot default) and walks down at full power for ~38 s. */
+        p->setpoint = p->target;
         heaterOff();
         return 0.0f;
     }
